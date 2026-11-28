@@ -150,7 +150,7 @@ func (ih ingestHarness) issue(action string, number int, user map[string]any, bo
 
 func (ih ingestHarness) pull(action string, number int, edit func(pr map[string]any)) map[string]any {
 	pr := map[string]any{
-		"number": number, "state": "open", "draft": false,
+		"number": number, "state": "open", "draft": false, "title": "refactor(worker): share one GitHub GET",
 		"user": map[string]any{"login": "octocat", "type": "User"},
 		"head": map[string]any{"sha": prHead, "repo": map[string]any{"full_name": ih.repo}},
 		"base": map[string]any{"sha": prBase, "repo": map[string]any{"full_name": ih.repo}},
@@ -189,7 +189,10 @@ func TestIngestPullRequestFeedsReview(t *testing.T) {
 			t.Fatalf("%s: %+v, want 200 enqueued 1", action, r)
 		}
 		got := ih.wantQueued(t, d, map[string]int{"jobs_review": 1})
-		want := map[string]any{"repo": ih.repo, "pr_number": float64(number), "head_sha": prHead, "base_sha": prBase, "delivery_id": d}
+		want := map[string]any{
+			"repo": ih.repo, "pr_number": float64(number), "head_sha": prHead, "base_sha": prBase,
+			"title": "refactor(worker): share one GitHub GET", "delivery_id": d,
+		}
 		if fmt.Sprint(got["jobs_review"][0]) != fmt.Sprint(want) {
 			t.Fatalf("%s: message = %v, want %v", action, got["jobs_review"][0], want)
 		}

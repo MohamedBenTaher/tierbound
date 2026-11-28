@@ -51,15 +51,20 @@ func TestIssueAgentProposesOneIssue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var kind, gotHash, recomputed string
+	var kind, gotHash, recomputed, subject string
 	if err := deps.Pool.QueryRow(ctx, `
-		select pa.kind, pa.payload_hash, public.tierbound_action_hash(pa.kind, pa.target, pa.payload)
+		select pa.kind, pa.payload_hash, public.tierbound_action_hash(pa.kind, pa.target, pa.payload),
+			coalesce(r.subject::text, '')
 		from public.proposed_actions pa join public.runs r on r.id = pa.run_id
-		where r.agent_id = $1::uuid`, agentID).Scan(&kind, &gotHash, &recomputed); err != nil {
+		where r.agent_id = $1::uuid`, agentID).Scan(&kind, &gotHash, &recomputed, &subject); err != nil {
 		t.Fatal(err)
 	}
 	if kind != KindGitHubIssue || gotHash != want || recomputed != want {
 		t.Fatalf("got kind %s hash %s (SQL %s), want github_issue %s", kind, gotHash, recomputed, want)
+	}
+	// The source issue, for "Open issue from #9: ..." in the approval tools.
+	if wantSubject := `{"title": "it breaks", "number": 9}`; subject != wantSubject {
+		t.Fatalf("runs.subject = %s, want %s", subject, wantSubject)
 	}
 }
 

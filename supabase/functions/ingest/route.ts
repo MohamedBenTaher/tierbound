@@ -92,7 +92,14 @@ function routePullRequest(body: Obj): Routed {
   if (skip !== null) {
     return { ignored: skip };
   }
-  const message = { repo, pr_number: pr.number, head_sha: shaOf(pr.head), base_sha: shaOf(pr.base) };
+  const message = {
+    repo,
+    pr_number: pr.number,
+    head_sha: shaOf(pr.head),
+    base_sha: shaOf(pr.base),
+    // Display only (runs.subject); never part of the action or its hash.
+    title: String(pr.title ?? "").slice(0, 300),
+  };
   if (
     malformed([
       [repo === "", "repo"],

@@ -78,7 +78,7 @@ func reviewAgent(t *testing.T, deps *Deps, agentID string) *[]string {
 
 func sendReview(t *testing.T, d Deps, head string) {
 	t.Helper()
-	body, _ := json.Marshal(Job{Repo: "o/r", PRNumber: 12, HeadSha: head, BaseSha: testBase, DeliveryID: "test-review"})
+	body, _ := json.Marshal(Job{Repo: "o/r", PRNumber: 12, HeadSha: head, BaseSha: testBase, DeliveryID: "test-review", Title: "Share one GET"})
 	if err := d.Queue.Send(context.Background(), "jobs_review", body); err != nil {
 		t.Fatal(err)
 	}
@@ -93,6 +93,7 @@ type reviewRow struct {
 	State     string
 	Hash, SQL string
 	Stats     map[string]any
+	Subject   string
 }
 
 func lastReview(t *testing.T, d Deps, agentID, head string) reviewRow {
@@ -101,10 +102,10 @@ func lastReview(t *testing.T, d Deps, agentID, head string) reviewRow {
 	var stats []byte
 	if err := d.Pool.QueryRow(context.Background(), `
 		select pa.payload->>'event', jsonb_array_length(pa.payload->'comments'), coalesce(pa.payload#>>'{status,state}', ''),
-			pa.payload_hash, public.tierbound_action_hash(pa.kind, pa.target, pa.payload), r.stats
+			pa.payload_hash, public.tierbound_action_hash(pa.kind, pa.target, pa.payload), r.stats, coalesce(r.subject::text, '')
 		from public.proposed_actions pa join public.runs r on r.id = pa.run_id
 		where r.agent_id = $1::uuid and pa.kind = 'github_pr_review' and pa.target->>'head_sha' = $2`,
-		agentID, head).Scan(&r.Event, &r.Comments, &r.State, &r.Hash, &r.SQL, &stats); err != nil {
+		agentID, head).Scan(&r.Event, &r.Comments, &r.State, &r.Hash, &r.SQL, &stats, &r.Subject); err != nil {
 		t.Fatal(err)
 	}
 	_ = json.Unmarshal(stats, &r.Stats)
@@ -138,6 +139,10 @@ func TestReviewAgentProposesGroundedReview(t *testing.T) {
 	}
 	if r.Stats["ungrounded"] != float64(1) || r.Stats["findings_proposed"] != float64(2) {
 		t.Fatalf("runs.stats = %v, want 2 proposed, 1 ungrounded", r.Stats)
+	}
+	// Display context for the approval tools, from the job's PR title.
+	if want := `{"title": "Share one GET", "number": 12}`; r.Subject != want {
+		t.Fatalf("runs.subject = %s, want %s", r.Subject, want)
 	}
 	for _, ref := range *refs {
 		if !strings.HasSuffix(ref, "@"+testBase) {

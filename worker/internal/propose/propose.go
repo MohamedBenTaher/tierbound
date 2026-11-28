@@ -51,6 +51,9 @@ type Job struct {
 	PRNumber    int    `json:"pr_number"`
 	HeadSha     string `json:"head_sha"`
 	BaseSha     string `json:"base_sha"`
+	// Title is the PR title ingest copies from the webhook (review jobs
+	// only; display context for runs.subject, never part of the action).
+	Title string `json:"title"`
 }
 
 // subject is "repo#n" for logs.
@@ -164,6 +167,9 @@ func attempt(ctx context.Context, d Deps, msg pgmq.Message, job Job, agent *agen
 	if err := recordStats(ctx, d.Pool, runID, p.stats); err != nil {
 		return err
 	}
+	if err := recordSubject(ctx, d.Pool, runID, p.subject); err != nil {
+		return err
+	}
 
 	actionID, err := insertAction(ctx, d.Pool, runID, p, payloadHash, key)
 	switch {
@@ -196,7 +202,22 @@ func draftProposal(ctx context.Context, d Deps, msg pgmq.Message, job Job, agent
 	if err != nil {
 		return proposal{}, err
 	}
-	return buildProposal(kindFor(d.Config), job, draft)
+	p, err := buildProposal(kindFor(d.Config), job, draft)
+	p.subject = runSubject(job.IssueNumber, issue.Title)
+	return p, err
+}
+
+// runSubject is runs.subject: the issue or PR a run was about, for the
+// approval tools' titles. Display only; nil records nothing.
+func runSubject(number int, title string) map[string]any {
+	if number <= 0 {
+		return nil
+	}
+	s := map[string]any{"number": number}
+	if title != "" {
+		s["title"] = title
+	}
+	return s
 }
 
 // draftSlow extends the lease, since the model call is slow and the message
@@ -329,6 +350,22 @@ func recordStats(ctx context.Context, pool *pgxpool.Pool, runID string, stats ma
 	}
 	if _, err := pool.Exec(ctx, `update public.runs set stats = $2::jsonb where id = $1::uuid`, runID, string(b)); err != nil {
 		return fmt.Errorf("record stats for run %s: %w", runID, err)
+	}
+	return nil
+}
+
+// recordSubject stores runs.subject (display context for the approval
+// tools; never hashed, never read by the effector).
+func recordSubject(ctx context.Context, pool *pgxpool.Pool, runID string, subject map[string]any) error {
+	if subject == nil {
+		return nil
+	}
+	b, err := json.Marshal(subject)
+	if err != nil {
+		return fmt.Errorf("marshal subject: %w", err)
+	}
+	if _, err := pool.Exec(ctx, `update public.runs set subject = $2::jsonb where id = $1::uuid`, runID, string(b)); err != nil {
+		return fmt.Errorf("record subject for run %s: %w", runID, err)
 	}
 	return nil
 }

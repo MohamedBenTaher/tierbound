@@ -49,6 +49,7 @@ func proposeReview(ctx context.Context, d Deps, msg pgmq.Message, job Job, agent
 		target:  map[string]any{"repo": job.Repo, "pr_number": job.PRNumber, "head_sha": job.HeadSha},
 		payload: review.Payload(kept, out.Summary, verdict),
 		stats:   reviewStats(len(out.Findings), dropped),
+		subject: runSubject(job.PRNumber, job.Title),
 		note:    fmt.Sprintf(" (%d findings kept, %d ungrounded dropped, %s)", len(kept), len(dropped), verdict.Event),
 	}, nil
 }

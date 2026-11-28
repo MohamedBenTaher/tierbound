@@ -15,6 +15,7 @@ type proposal struct {
 	target  map[string]any
 	payload map[string]any
 	stats   map[string]any // runs.stats; nil records nothing
+	subject map[string]any // runs.subject (display only); nil records nothing
 	note    string         // appended to the "proposed" log line
 }
 
