@@ -319,7 +319,7 @@ Every new kind adds golden vectors to `testdata/action_hash_vectors.json` before
 - **New tools:**
   - `request_fix(repo, issue)`, `request_review(repo, pr)`, `request_repo_review(repo)`: owner-checked, security-definer enqueue;
   - `repropose_action(action_id)`, only for `stale` actions.
-- **Unchanged:** `approve_action` and `reject_action`. Approval of every kind is `approve_action(id, hash)`.
+- **Approval binding unchanged, surface human-first (owner decision 2026-11-19):** `list_pending_actions` and `preview_action` show titles and markdown (ids and hashes only in a data block); `approve_action` / `reject_action` take references like `PR #9`, `issue #7` or a list number, singly or in a batch, and approval of every kind still passes the `payload_hash` the human saw (the "version") to `tierbound_decide_action`. Titles come from `runs.subject` (display only, never hashed).
 
 ## 7. Where things run: GitHub Actions vs the worker
 

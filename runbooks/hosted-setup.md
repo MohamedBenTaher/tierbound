@@ -171,9 +171,11 @@ Generate a new key on the App settings page, delete the old one, overwrite
    `https://mohamedbentaher.github.io/tierbound/oauth/consent?authorization_id=...`.
 4. **Sign in with GitHub** (allowlisted accounts only), then **Approve**.
    Fallback: the owner's email and `~/.config/tierbound/hosted-approver-password`.
-5. In Cursor chat: `list_pending_actions`, then `get_action <id>`; check the
-   comment body and that `payload_hash` equals `recomputed_hash`, then
-   `approve_action <id> <payload_hash>`.
+5. In Cursor chat: "what's pending in tierbound?" (`list_pending_actions`),
+   then "preview comment on issue #<n>" (`preview_action`), then "approve
+   it" (`approve_action`, which passes the previewed version's hash). For the
+   audit view (raw payload, `payload_hash` = `recomputed_hash`) use
+   `get_action <id>`.
 6. Check: exactly one comment on the issue, ending with
    `<!-- tierbound:<action id> -->`, posted by `tierbound-mbt[bot]`; and
    `select status from proposed_actions where id = '<id>'` is `executed`

@@ -28,8 +28,8 @@ worker → proposed comment → approval from Cursor (OAuth 2.1, GitHub sign-in)
 
 1. **Ingest:** a GitHub webhook lands in an Edge Function, which dedupes it by delivery id and queues a job (pgmq) for each agent it concerns: opened issues for triage and the issue-drafter, opened or updated pull requests for review-pr.
 2. **Propose:** the Go worker reads the issue with a read-only token, drafts a comment with an LLM, and stores it as a *proposed action* with its `payload_hash`.
-3. **Review:** in Cursor, `list_pending_actions` / `get_action` show the exact text, target and hash.
-4. **Approve:** `approve_action(hash)` decides in one locked transaction. A changed proposal no longer matches the hash.
+3. **Review:** in Cursor, ask what is waiting. The list shows titles ("Review PR #9: …"), who proposed each and a one-line summary; a preview shows the exact review, issue or comment as markdown.
+4. **Approve:** "approve PR #9". The server resolves the reference and approves with the hash of the version you previewed, in one locked transaction; if the proposal changed since, it is refused.
 5. **Effect:** a trigger calls the effector, which claims the action once, re-checks the hash, and posts a single comment carrying a hidden marker.
 
 ## Guarantees
@@ -80,6 +80,38 @@ https://github.com/user-attachments/assets/91f61f07-50cf-4d53-a768-980b8b7df757
 - **Real run:** on the dogfood repo, [issue #1](https://github.com/MohamedBenTaher/tierbound/issues/1) got exactly one comment, 1.9 s after the approval in Cursor.
 - **Eval gate:** [PR #2](https://github.com/MohamedBenTaher/tierbound/pull/2) deliberately ships a worse prompt, and the `eval-gate` check fails it.
 - **Demo:** the 47-second video above, recorded on [issue #4](https://github.com/MohamedBenTaher/tierbound/issues/4) ([shot list](docs/demo-script.md)).
+
+## Approving from Cursor
+
+Ask in plain words; the `tierbound` MCP tools resolve references like
+`PR #9`, `issue #7`, `comment on issue #12`, `new issue from #4`, or a number
+from the latest list. Ids and hashes stay in a data block the client keeps.
+
+> **You:** what's waiting for me in tierbound?
+>
+> **Cursor** (`list_pending_actions`): **2 actions waiting for your approval** (newest first)
+> 1. **Review PR #9: refactor(worker): share one GitHub GET**
+>    PR review · MohamedBenTaher/tierbound · proposed by review-pr (draft) · 12 minutes ago
+>    3 findings, comment-only (1 major, 2 minor) · https://github.com/MohamedBenTaher/tierbound/pull/9
+> 2. **Comment on issue #12: Worker crashes on start**
+>    Comment · MohamedBenTaher/tierbound · proposed by triage-drafter (draft) · 2 hours ago
+>    Summary: the worker exits when the queue is empty. Likely area: worker. · https://github.com/MohamedBenTaher/tierbound/issues/12
+>
+> **You:** show me the PR review
+>
+> **Cursor** (`preview_action "PR #9"`): the review body, each inline comment
+> under its `path:line`, and the findings with their quoted rules.
+>
+> **You:** approve it, and reject 2, it's a duplicate of #11
+>
+> **Cursor** (`approve_action "PR #9"`, `reject_action "2"`): **Review PR #9: …**:
+> Approved; the effector will post it once. **Comment on issue #12: …**: Rejected.
+
+Approval still binds to the exact payload you saw: the tools pass that
+version's `payload_hash` along, and a proposal that changed after your
+preview (or was replaced by a newer one for the same PR) is refused until you
+look again. Several references can be approved in one call; each is checked
+on its own. `get_action` keeps the raw audit view (ids, payload, hashes).
 
 ## Run it
 

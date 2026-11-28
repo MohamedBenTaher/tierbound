@@ -24,8 +24,8 @@ scripts/demo-record.sh after $N     # leave running: it waits for the bot commen
 While `after` waits, record Cursor and the browser with ⌘⇧5 ("Record selected portion"):
 
 1. Ask Cursor: "list my pending tierbound actions". The consent page opens: **Sign in with GitHub** → **Approve**.
-2. Then "show that action" (`get_action`): the exact comment and its hash.
-3. Then "approve it" (`approve_action` with that hash). Stop recording.
+2. Then "show that action" (`preview_action`): the exact comment.
+3. Then "approve it" (`approve_action`, bound to the hash of what was shown). Stop recording.
 
 `after` notices the comment about 2 s later, checks that there is **exactly one**, and films the issue scrolling to it. Then:
 

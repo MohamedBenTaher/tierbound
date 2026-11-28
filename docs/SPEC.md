@@ -108,10 +108,11 @@ One pgmq queue: `jobs`.
 ### Edge Functions
 - **`ingest`**: receives the GitHub `issues.opened` webhook, verifies the HMAC signature, enqueues `{repo, issue_number}` to `jobs`. Idempotent on GitHub delivery id.
 - **`mcp`**: remote MCP server (Streamable HTTP) behind Supabase Auth OAuth 2.1. Tools:
-  - `list_pending_actions()`
-  - `get_action(action_id)`: returns payload, payload_hash, the agent's config_hash
-  - `approve_action(action_id, payload_hash)`: **refused** if the hash ≠ the recomputed hash of the stored `{kind, target, payload}`, or if the action was already decided (atomic, via `tierbound_decide_action`)
-  - `reject_action(action_id, reason)`: same function; records the hash of what was rejected
+  - `list_pending_actions(kind?)`: newest first, as markdown (title, kind, repo, link, agent and tier, one-line summary, finding counts, age) plus a data block with each action's id and version (its `payload_hash`)
+  - `preview_action(ref)`: the full review, issue or comment as markdown
+  - `approve_action(ref, version)` or `approve_action(items: [{ref, version}])`: `ref` is `PR #9`, `issue #7`, a list number or an id; resolved to exactly one pending action (ambiguous, unknown or already-decided references are refused with the candidates). **Refused** if the version ≠ the stored hash ≠ the recomputed hash of the stored `{kind, target, payload}`, if a newer proposal replaced it, or if it was already decided (atomic, via `tierbound_decide_action`). The original `(action_id, payload_hash)` arguments still work.
+  - `reject_action(ref, reason)`: same function; records the hash of what was rejected
+  - `get_action(action_id)`: audit view: raw payload, payload_hash, recomputed hash, the agent's config_hash
   - `get_run(run_id)`
 - **`effect-github-comment`**: fired by a DB webhook on approval.
   1. Recompute sha256 of the canonical `{kind, target, payload}` envelope.
