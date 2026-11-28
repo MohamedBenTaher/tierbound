@@ -50,7 +50,8 @@ func (h harness) signedInUser(t *testing.T) (string, string) {
 
 type toolResult struct {
 	IsError bool
-	Text    string
+	Text    string   // every content block, concatenated
+	Blocks  []string // the content blocks in order
 }
 
 // callTool sends one JSON-RPC tools/call to the mcp function (Streamable
@@ -96,8 +97,10 @@ func (h harness) callTool(t *testing.T, token, tool string, args map[string]any)
 		t.Fatalf("mcp %s: JSON-RPC error %s", tool, rpc.Error.Message)
 	}
 	var text strings.Builder
+	var blocks []string
 	for _, c := range rpc.Result.Content {
 		text.WriteString(c.Text)
+		blocks = append(blocks, c.Text)
 	}
-	return toolResult{IsError: rpc.Result.IsError, Text: text.String()}
+	return toolResult{IsError: rpc.Result.IsError, Text: text.String(), Blocks: blocks}
 }

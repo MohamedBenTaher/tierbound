@@ -36,8 +36,9 @@ func TestMCPShowsAndApprovesIssue(t *testing.T) {
 	}
 
 	list := h.callTool(t, token, "list_pending_actions", map[string]any{"kind": "github_issue"})
-	if list.IsError || !strings.Contains(list.Text, a.ID) || !strings.Contains(list.Text, "new issue in "+a.Issue) {
-		t.Fatalf("list_pending_actions(kind=github_issue) = %s, want %s with its summary", list.Text, a.ID)
+	if list.IsError || !strings.Contains(list.Text, a.ID) ||
+		!strings.Contains(list.Text, "**Open issue: Effector retries forever**") || !strings.Contains(list.Text, "New issue · "+a.Issue) {
+		t.Fatalf("list_pending_actions(kind=github_issue) = %s, want %s with its title", list.Text, a.ID)
 	}
 	if other := h.callTool(t, token, "list_pending_actions", map[string]any{"kind": "github_comment"}); strings.Contains(other.Text, a.ID) {
 		t.Fatalf("kind=github_comment listed the issue action %s", a.ID)
