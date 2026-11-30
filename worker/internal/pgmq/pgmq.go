@@ -5,6 +5,7 @@ package pgmq
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -87,4 +88,24 @@ func (c *Client) Send(ctx context.Context, queue string, body []byte) error {
 		return fmt.Errorf("pgmq.send %s: %w", queue, err)
 	}
 	return nil
+}
+
+// KeepAlive extends a message's visibility timeout on an interval so a long
+// model call does not let the job become visible to another worker. every
+// should be well below vtSeconds (a typical pair is 30s / 300s).
+func (c *Client) KeepAlive(queue string, msgID int64, every time.Duration, vtSeconds int32) {
+	go func() {
+		ticker := time.NewTicker(every)
+		defer ticker.Stop()
+		for range ticker.C {
+			// A detached context so a deadline on the draft itself cannot
+			// cancel the lease extension mid-flight.
+			if err := c.SetVT(context.Background(), queue, msgID, vtSeconds); err != nil {
+				// The message may already have been archived; keep going
+				// until the process exits so a late archive does not stop
+				// a still-running draft.
+				continue
+			}
+		}
+	}()
 }

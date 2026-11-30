@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/MohamedBenTaher/tierbound/worker/internal/githubro"
 	"github.com/MohamedBenTaher/tierbound/worker/internal/pgmq"
@@ -24,6 +25,9 @@ func proposeReview(ctx context.Context, d Deps, msg pgmq.Message, job Job, agent
 	if d.PRs == nil {
 		return proposal{}, errors.New("review agent has no PR fetcher")
 	}
+	// Reviews can outlast the default 60s visibility timeout; keep the
+	// lease fresh while the model call runs.
+	d.Queue.KeepAlive(d.Config.QueueName(), msg.ID, 30*time.Second, slowVTSeconds)
 	in, err := reviewInput(ctx, d.PRs, job, d.Config.Review.RuleSources)
 	if err != nil {
 		return proposal{}, err
