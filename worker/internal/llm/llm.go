@@ -41,6 +41,16 @@ func New(apiKey, model, baseURL string) *Client {
 	}
 }
 
+// maxChatAttempts retries transient provider failures (429, 502, 503) so a
+// rate limit mid-draft does not fail the job. Other errors return at once.
+const maxChatAttempts = 3
+
+func retryableStatus(code int) bool {
+	return code == http.StatusTooManyRequests ||
+		code == http.StatusBadGateway ||
+		code == http.StatusServiceUnavailable
+}
+
 // DraftComment asks the model for one comment body and returns it verbatim.
 func (c *Client) DraftComment(ctx context.Context, systemPrompt, userMessage string) (string, error) {
 	payload := map[string]any{
@@ -67,14 +77,43 @@ func (c *Client) DraftComment(ctx context.Context, systemPrompt, userMessage str
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+
+	var last error
+	for attempt := 1; attempt <= maxChatAttempts; attempt++ {
+		if attempt > 1 {
+			select {
+			case <-ctx.Done():
+				return "", fmt.Errorf("llm: chat completion: %w", ctx.Err())
+			case <-time.After(time.Duration(attempt-1) * time.Second):
+			}
+		}
+		text, retry, err := c.doChat(req)
+		if err == nil {
+			return text, nil
+		}
+		if !retry {
+			return "", err
+		}
+		last = err
+	}
+	return "", last
+}
+
+// doChat performs one chat completion request. retry is true when the
+// caller should try again after a brief backoff.
+func (c *Client) doChat(req *http.Request) (string, bool, error) {
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("llm: chat completion: %w", err)
+		return "", false, fmt.Errorf("llm: chat completion: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if retryableStatus(resp.StatusCode) {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return "", true, fmt.Errorf("llm: chat completion: status %d: %s", resp.StatusCode, b)
+	}
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return "", fmt.Errorf("llm: chat completion: status %d: %s", resp.StatusCode, b)
+		return "", false, fmt.Errorf("llm: chat completion: status %d: %s", resp.StatusCode, b)
 	}
 	var out struct {
 		Choices []struct {
@@ -85,14 +124,14 @@ func (c *Client) DraftComment(ctx context.Context, systemPrompt, userMessage str
 		} `json:"choices"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return "", fmt.Errorf("llm: decode response: %w", err)
+		return "", false, fmt.Errorf("llm: decode response: %w", err)
 	}
 	if len(out.Choices) == 0 {
-		return "", fmt.Errorf("llm: empty completion")
+		return "", false, fmt.Errorf("llm: empty completion")
 	}
 	if out.Choices[0].Message.Content == "" {
 		// "length": reasoning used the whole max_completion_tokens budget.
-		return "", fmt.Errorf("llm: empty completion (finish_reason %q)", out.Choices[0].FinishReason)
+		return "", false, fmt.Errorf("llm: empty completion (finish_reason %q)", out.Choices[0].FinishReason)
 	}
-	return out.Choices[0].Message.Content, nil
+	return out.Choices[0].Message.Content, false, nil
 }
