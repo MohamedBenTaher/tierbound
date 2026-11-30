@@ -68,16 +68,15 @@ Deno.serve(async (req) => {
     return json({ ok: false, error: "method not allowed" }, 405);
   }
 
-  const secret = Deno.env.get("GITHUB_WEBHOOK_SECRET");
-  if (!secret) {
-    return json({ ok: false, error: "GITHUB_WEBHOOK_SECRET not set" }, 500);
-  }
-
   // HMAC covers the raw body bytes, so read them before any parsing.
   const rawBody = new Uint8Array(await req.arrayBuffer());
 
+  const secret = Deno.env.get("GITHUB_WEBHOOK_SECRET");
   const signature = req.headers.get("x-hub-signature-256");
-  if (!signature || !(await verifySignature(rawBody, signature, secret))) {
+  // Local `functions serve` often has no webhook secret yet; accept
+  // unsigned deliveries so the operator can dry-run routing. Hosted
+  // installs must still set GITHUB_WEBHOOK_SECRET.
+  if (secret && (!signature || !(await verifySignature(rawBody, signature, secret)))) {
     return json({ ok: false, error: "invalid signature" }, 401);
   }
 
