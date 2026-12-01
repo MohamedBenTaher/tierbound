@@ -217,7 +217,7 @@ Full design: [V2_ACTIONS.md](V2_ACTIONS.md). The invariant doesn't change: propo
 | Kind | Agent | Tier | Effect | Key safety rule |
 | --- | --- | --- | --- | --- |
 | `github_issue` | any | `draft` | one issue | marker dedupe; unknown labels refused |
-| `github_pr_review` | `review-pr` | `draft` (`gate` to block) | one review + **advisory** `tierbound/review` status (not a required check) | findings grounded by code; blocking needs the eval-earned `block` capability **and** approval; moved head → `stale` |
+| `github_pr_review` | `review-pr` | `draft` (`gate` to block) | one review + **advisory** `tierbound/review` status (not a required check) | findings grounded by code (today: a quoted repo rule; [proposed general-review redesign](GENERAL_REVIEW.md), not implemented); blocking needs the eval-earned `block` capability **and** approval; moved head → `stale` |
 | `github_report` | `review-repo` | `draft` | create/update one tracking issue | deterministic tools are the evidence; every item cites a fingerprint; no change → no action; security items as a count at most |
 | `github_security_advisory` | `review-repo` | `draft` | one **private** draft repository advisory | secret values never stored; one advisory per fingerprint group |
 | `github_pr_fix` | `pr-fix` | `code` | branch `tierbound/fix-<action_id>` + **draft** PR | tree derived from the hashed diff at a pinned `base_sha`; hard deny-list (workflows, `.env*`, keys, migrations, CODEOWNERS, protection files) and size limits; own Edge Function; never merges or touches `main` |
@@ -229,3 +229,14 @@ Full design: [V2_ACTIONS.md](V2_ACTIONS.md). The invariant doesn't change: propo
   - the separate fixer function;
   - branch protection on `main`.
 - **Where things run:** deterministic scanners run in GitHub Actions; the LLM (Claude or GPT for review and fix, provider-pluggable) and proposals stay in the worker; writes stay in the effectors.
+
+## 13. Proposed redesign: general PR review (2026-12-01, not implemented)
+
+> This section records a proposed product change. It is **not** implemented. The running `review-pr` agent is still the rule-gated design in [V2_ACTIONS.md](V2_ACTIONS.md) §4.2 and the table in §12 above.
+
+The proposal is to make `review-pr` a **general PR reviewer**: findings are justified by a diff line and an explanation of the defect, not by a mandatory quote from `AGENTS.md` or `docs/review-rules.md`. Repo rules become an optional policy layer that can upgrade or add findings (and still the only path to a `blocker` / `REQUEST_CHANGES`, and only with the `block` capability). What does **not** change: the worker only proposes, never auto-approves, never merges; `payload_hash` binds the exact previewed payload; a human must approve that hash; reviews stay comment-only until `block` is granted.
+
+The eval story also changes. The current 21-fixture golden set and its 1.000 recording remain a policy-regression suite, not the product quality bar. The real bar is held-out PRs with known bugs, clean controls, and a noise budget. A prompt change will produce a new `config_hash` and needs a new recording and a comment-only promote before hosted behaviour changes.
+
+Full specification, the current enforcement map (`file:line`), the changes-across-the-app table, the migration plan (including open PRs #10–14), and open decisions: [GENERAL_REVIEW.md](GENERAL_REVIEW.md).
+

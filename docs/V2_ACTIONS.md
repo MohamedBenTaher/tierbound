@@ -158,6 +158,8 @@ Rules are read at the base commit so that a PR can't weaken the rules it's judge
 
 **Demo:** ~10 s. A PR that adds `grant insert on approvals to tierbound_worker`. The review cites AGENTS.md invariant 1 at the exact line, Mohamed approves, and the PR shows `REQUEST_CHANGES` and a red (advisory) `tierbound/review`.
 
+> **Proposed redesign (not implemented, 2026-12-01).** Section 4.2 above is the *current, shipped* design: a finding must cite a written rule at `base_sha` or it is dropped, and the eval bar is a rule-anchored golden set. A general-review redesign — findings justified by a diff line and a defect explanation, repo rules as an optional policy layer, held-out PRs plus a noise budget as the product bar — is specified in [GENERAL_REVIEW.md](GENERAL_REVIEW.md). Safety that stays: comment-only until `block`, never auto-approve, never merge, `payload_hash` binds the previewed payload, human approval required, `REQUEST_CHANGES` still only for AGENTS.md invariants with the `block` capability. Do not treat this note as a behaviour change.
+
 ### 4.3 `github_pr_fix` — propose a code fix as a draft PR (agent `pr-fix`)
 
 **Trigger:** the owner asks for it, either by adding the label `tierbound:fix` to an issue (which `ingest` sees as `issues.labeled`) or through the MCP tool `request_fix(repo, issue)`. The worker never starts code work on its own; the request is the owner spending a model call.
@@ -386,3 +388,20 @@ The worker's `internal/llm` gains a provider interface (`llm.ForProvider`). The 
 | `OPENAI_API_KEY` (owner decision 2026-11-16; `ANTHROPIC_API_KEY` for a `provider = "anthropic"` config) | worker environment (`.env`) / `~/.config/tierbound/` while the worker runs on the owner's machine; Supabase Vault if the worker moves to hosted compute | step 5.3 (`review-pr` recordings), step 8.4 (`pr-fix`) |
 
 CI never needs a model key: the eval gates replay committed recordings. Only recording new outputs (`-record`) does, and that runs locally.
+
+## 12. Proposed redesign: general PR review (2026-12-01, not implemented)
+
+This section is a tracked change, not a rewrite of §4.2. The running agent is still the rule-gated reviewer in §4.2.
+
+**Why.** A held-out run on PRs #10–14 caught only 1 of 5 seeded defects (the one that already had a written rule). The prompt and grounding code legally report nothing when no rule is broken, which turned the product into a linter of repo-specific text and muted the model's general review ability. The recorded 1.000 on the 21-fixture set measured that linter after the set and prompt were revised together.
+
+**Proposal (full text: [GENERAL_REVIEW.md](GENERAL_REVIEW.md)):**
+
+- Review the diff as a general reviewer (correctness, concurrency, error handling, API/schema compatibility, tests, security, operability) plus known AI-assisted failure modes.
+- A finding is grounded by a RIGHT-side diff line, a description of the defect, and why it matters. Invented lines still drop. A rule quote is optional policy, not a gate.
+- `AGENTS.md` / `docs/review-rules.md` at `base_sha` can upgrade or add findings. `blocker` / `REQUEST_CHANGES` stay reserved for invariants and the `block` capability.
+- Evals split into Layer A (keep the 21 fixtures as policy regression; do not chase 1.000) and Layer B (held-out known bugs, clean controls, a noise budget — the product bar). A new prompt changes `config_hash` and needs a new recording and a comment-only promote.
+- PRs #10–13 must not be merged. They may be a one-shot smoke of the first general prompt only if that prompt is not then tuned on them. The official Layer B bar should be a later held-out set.
+
+No code, recording, deploy, or promotion is included with this documentation change.
+
