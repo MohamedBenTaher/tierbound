@@ -9,9 +9,11 @@
 # Golden sets: triage-drafter -> evals/golden (the v1 layout); any other
 # agent <name> -> evals/<name>/golden, with rubric.json and results/ beside it.
 #
-# review-pr (evals/review-pr, set-level scorer) is gated on its recording
-# for config 53af9650 (gpt-6.1-sol, recorded 2026-11-16). A review-pr config
-# change needs a new recording made with OPENAI_API_KEY.
+# review-pr (evals/review-pr, set-level scorer) needs a recording for its
+# current config_hash. The rule-gated prompt was recorded as 53af9650
+# (gpt-6.1-sol, 2026-11-16). The general-review prompt (guide hashed,
+# bcc0e5ec…) has no recording yet; the gate fails until one is made with
+# OPENAI_API_KEY (see evals/review-pr/README.md).
 #
 # Optional live check: with EVAL_LIVE=1 and the config's provider key set,
 # also drafts the golden set with the model right now and scores that

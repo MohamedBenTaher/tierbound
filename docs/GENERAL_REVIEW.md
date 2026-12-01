@@ -1,9 +1,9 @@
 # General PR review — proposed redesign
 
-> **Status: proposed, not implemented (2026-12-01).** This is a product
-> redesign of `review-pr`. It does not change the running worker, MCP,
-> evals, or hosted project until a later implementation is agreed,
-> recorded, and promoted. The implemented design remains
+> **Status: proposed; implementation in progress on `feat/general-review`
+> (2026-12-01), not recorded, not promoted, not deployed.** Hosted still
+> serves the rule-gated hash `53af9650` until §11 steps 6–7. This document
+> is the redesign. The implemented (hosted) design remains
 > [V2_ACTIONS.md](V2_ACTIONS.md) §4.2.
 
 Owner direction (2026-12-01): the product should be a **general PR

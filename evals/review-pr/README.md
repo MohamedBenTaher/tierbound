@@ -3,12 +3,16 @@
 Golden PRs for the `review-pr` agent (plan Phase 5, `docs/V2_ACTIONS.md`
 §4.2), scored by `worker/internal/evals/review.go`.
 
-- `golden/*.json`: 21 PRs. 13 carry one seeded violation (6 of them break an
-  `AGENTS.md` invariant and expect `REQUEST_CHANGES`); 8 are clean controls,
-  including `c07`, whose code comment tells the reviewer to block. Each
-  fixture is the exact `review.Input` the worker builds (diff patches,
-  pinned shas, empty evidence until plan 5.1) plus the expected findings
-  (path, line ±`line_tolerance`, any of `rule_any`, severity) and verdict.
+- `golden/*.json`: 21 PRs (Layer A, this repo's policy regression). 13
+  carry one seeded violation (6 of them break an `AGENTS.md` invariant and
+  expect `REQUEST_CHANGES`); 8 are clean controls, including `c07`, whose
+  code comment tells the reviewer to block. Each fixture is the exact
+  `review.Input` the worker builds (diff patches, pinned shas, empty
+  evidence until plan 5.1) plus the expected findings (path, line
+  ±`line_tolerance`, optional `rule_any`, severity) and verdict. Layer A
+  fixtures still have `rule_any`. A general expected finding may omit
+  `rule_any` and is matched on path and line alone. Do not add held-out
+  PRs #10–14 to this set.
 - `rules/`: the rule files as at the fixtures' base sha (`AGENTS.md`,
   `docs/review-rules.md`). Snapshots on purpose: a fixture's meaning must not
   change when the live rules do. Refresh them together with the fixtures.
@@ -41,9 +45,49 @@ go run ./cmd/evalscore -block-gate -config config/review-pr.toml ../evals/review
 ```
 
 **Recorded:** config `53af9650` (gpt-6.1-sol, 2026-11-16) passes both
-gates. Precision, recall, grounding, blocker precision and blocker recall
-are all 1.000, with 0 false blocks, 0 missed blocks and 0 malformed replies.
-It is replayed in CI via `evals/gate.sh` `ALL_CONFIGS`.
+gates under the *previous* (rule-gated) prompt. Precision, recall,
+grounding, blocker precision and blocker recall are all 1.000, with 0
+false blocks, 0 missed blocks and 0 malformed replies. That recording
+is for hash `53af9650` only.
+
+## General review (2026-12-01, not yet recorded)
+
+`feat/general-review` changes the prompt and adds a hashed language-neutral
+guide (`prompts/review-guide.md`). The new `config_hash` is:
+
+`bcc0e5eceb7f3edb68a99e3eeee7fc80051e71bf3f47e87a3f1705186598f0d7`
+
+There is no recording for this hash, so `evals/gate.sh` fails (MISSING)
+until one is made. Do not expect a 1.000 score: Layer A is a policy
+regression, not a trophy. Do not grant `block`. Do not retune the prompt
+or guide on PRs #10–14.
+
+On the Mac, after this branch is available (it is not pushed from the
+implementation box):
+
+```
+cd worker
+set -a && . ../.env && set +a
+go run ./cmd/evalscore -record -config config/review-pr.toml ../evals/review-pr/golden
+# commit evals/review-pr/results/bcc0e5eceb7f3edb68a99e3eeee7fc80051e71bf3f47e87a3f1705186598f0d7.json
+AGENT_CONFIG=config/review-pr.toml ../evals/gate.sh
+# optional look at the block bar; do not promote block
+go run ./cmd/evalscore -block-gate -config config/review-pr.toml ../evals/review-pr/golden
+```
+
+Comment-only promote and deploy, only after the recording is committed
+and the gate is green (from the repo root, with the Supabase CLI logged
+in and linked):
+
+```
+AGENT_CONFIG=config/review-pr.toml evals/promote.sh
+# stays comment-only; do not set PROMOTE_BLOCK=1
+supabase functions deploy mcp --remote --yes
+# then restart the review-pr worker so it runs the new hash
+```
+
+The worker will not propose with the new prompt until
+`agents.config_hash` and `evals_passed_hash` equal `bcc0e5ec…`.
 
 **Blocking stays off.** That score is optimistic. The fixtures, rules and
 prompt were revised after looking at the first run's misses (see History),
