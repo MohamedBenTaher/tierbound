@@ -26,9 +26,10 @@ type Verdict struct {
 
 // Decide applies the policy to grounded findings. The model's own opinion
 // of the verdict is never read. Requesting changes needs all three: a
-// grounded blocker, citing a blocking rule, and canBlock (the agent holds
-// the block capability for its current config_hash; nobody holds it until
-// the eval clears the stricter bar).
+// grounded blocker, citing a blocking rule (an AGENTS.md invariant), and
+// canBlock (the agent holds the block capability for its current
+// config_hash; nobody holds it until the eval clears the stricter bar).
+// General findings never request changes.
 func Decide(kept []Finding, p Policy, canBlock bool) Verdict {
 	v := Verdict{Event: "COMMENT", State: "success"}
 	if canBlock && slices.ContainsFunc(kept, p.Blocks) {
@@ -57,14 +58,14 @@ func (p Policy) Resolve(c Context) Policy {
 }
 
 // Blocks reports whether a grounded finding may request changes under this
-// policy: severity blocker and a blocking rule.
+// policy: severity blocker and a blocking (invariant) rule.
 func (p Policy) Blocks(f Finding) bool {
-	return f.Severity == "blocker" && slices.Contains(p.BlockingRules, f.Rule.Key())
+	return f.Severity == "blocker" && f.Rule != nil && slices.Contains(p.BlockingRules, f.Rule.Key())
 }
 
 // Payload builds the github_pr_review payload the approver sees and the
 // effector posts. findings rides along (hashed, shown in the preview) so
-// the approver sees the rule behind every comment.
+// the approver sees the defect behind every comment.
 func Payload(kept []Finding, summary string, v Verdict) map[string]any {
 	comments := make([]any, 0, len(kept))
 	findings := make([]any, 0, len(kept))
@@ -86,19 +87,41 @@ func findingMap(f Finding) map[string]any {
 	for _, e := range f.Evidence {
 		ev = append(ev, e)
 	}
-	return map[string]any{
-		"path": f.Path, "line": f.Line, "side": f.Side, "severity": f.Severity,
-		"rule":     map[string]any{"source": f.Rule.Source, "anchor": f.Rule.Anchor, "quote": f.Rule.Quote},
-		"evidence": ev, "message": f.Message, "suggestion": f.Suggestion,
+	kind := f.Kind
+	if kind == "" {
+		if f.Rule != nil {
+			kind = "policy"
+		} else {
+			kind = "general"
+		}
 	}
+	m := map[string]any{
+		"path": f.Path, "line": f.Line, "side": f.Side, "severity": f.Severity,
+		"evidence": ev, "message": f.Message, "why": f.Why, "suggestion": f.Suggestion,
+		"kind": kind,
+	}
+	if f.Rule != nil {
+		m["rule"] = map[string]any{"source": f.Rule.Source, "anchor": f.Rule.Anchor, "quote": f.Rule.Quote}
+	}
+	return m
 }
 
 func commentBody(f Finding) string {
-	b := fmt.Sprintf("**%s**: %s\n\n> %s\n> (%s)", f.Severity, f.Message, f.Rule.Quote, f.Rule.Key())
-	if s := strings.TrimSpace(f.Suggestion); s != "" {
-		b += "\n\nSuggestion: " + s
+	var b strings.Builder
+	fmt.Fprintf(&b, "**%s**: %s", f.Severity, f.Message)
+	if w := strings.TrimSpace(f.Why); w != "" {
+		fmt.Fprintf(&b, "\n\n%s", w)
 	}
-	return b
+	if f.Rule != nil {
+		fmt.Fprintf(&b, "\n\nPolicy: %s: %q", f.Rule.Key(), f.Rule.Quote)
+	}
+	if len(f.Evidence) > 0 {
+		fmt.Fprintf(&b, "\n\nEvidence: %s", strings.Join(f.Evidence, ", "))
+	}
+	if s := strings.TrimSpace(f.Suggestion); s != "" {
+		fmt.Fprintf(&b, "\n\nSuggestion: %s", s)
+	}
+	return b.String()
 }
 
 func plural(n int) string {
@@ -122,7 +145,7 @@ func status(v Verdict, n int) any {
 	}
 	desc := plural(n) + ", advisory"
 	if v.State == "failure" {
-		desc = plural(n) + ", blocking rule cited"
+		desc = plural(n) + ", blocking invariant cited"
 	}
 	return map[string]any{"state": v.State, "context": StatusContext, "description": desc}
 }

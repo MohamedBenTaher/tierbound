@@ -22,8 +22,9 @@ type RuleFile struct {
 	Text   string `json:"text"`
 }
 
-// Evidence is one deterministic finding (fallow, golangci-lint) the model
-// may cite by id. Empty until the evidence workflow (plan 5.1) exists.
+// Evidence is one deterministic finding the model may cite by id. Empty
+// until the evidence workflow (plan 5.1) exists. Evidence is optional
+// support and is never required to report a defect.
 type Evidence struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
@@ -31,7 +32,8 @@ type Evidence struct {
 
 // Input is everything one review sees. The worker builds it from GitHub;
 // the golden set stores it as fixtures, so evals see exactly what the
-// worker sends.
+// worker sends. Guide is the hashed review guide from the agent config,
+// not from the PR; it is not stored on fixtures (json:"-").
 type Input struct {
 	Repo     string     `json:"repo"`
 	PR       int        `json:"pr_number"`
@@ -40,6 +42,7 @@ type Input struct {
 	Files    []File     `json:"files"`
 	Rules    []RuleFile `json:"rules"`
 	Evidence []Evidence `json:"evidence"`
+	Guide    string     `json:"-"`
 }
 
 // reviewable returns the files inside the patch budget, in order.
@@ -56,24 +59,36 @@ func (in Input) reviewable() []File {
 	return out
 }
 
-// Message renders the input as the model's user message.
+// Message renders the input as the model's user message. It leads with the
+// review guide and the diff; repo policy and evidence come after, as
+// optional layers.
 func (in Input) Message() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Repository: %s\nPull request: #%d (head %s, base %s)\n\n", in.Repo, in.PR, in.HeadSha, in.BaseSha)
-	b.WriteString("## Rules (cite source, anchor and a verbatim quote)\n")
+	b.WriteString("## Review guide\n")
+	if g := strings.TrimSpace(in.Guide); g != "" {
+		b.WriteString(g)
+		b.WriteByte('\n')
+	} else {
+		b.WriteString("(none)\n")
+	}
+	b.WriteString("\n## Diff (comment only on RIGHT-side lines shown here)\n")
+	for _, f := range in.reviewable() {
+		fmt.Fprintf(&b, "\n=== %s ===\n%s\n", f.Path, f.Patch)
+	}
+	b.WriteString("\n## Repo policy (optional; cite a rule only when one applies)\n")
+	if len(in.Rules) == 0 {
+		b.WriteString("(none)\n")
+	}
 	for _, r := range in.Rules {
 		fmt.Fprintf(&b, "\n=== %s ===\n%s\n", r.Source, r.Text)
 	}
-	b.WriteString("\n## Evidence (cite by id)\n")
+	b.WriteString("\n## Evidence (optional support; cite by id only if listed)\n")
 	if len(in.Evidence) == 0 {
 		b.WriteString("(none)\n")
 	}
 	for _, e := range in.Evidence {
 		fmt.Fprintf(&b, "- %s: %s\n", e.ID, e.Text)
-	}
-	b.WriteString("\n## Diff (comment only on RIGHT-side lines shown here)\n")
-	for _, f := range in.reviewable() {
-		fmt.Fprintf(&b, "\n=== %s ===\n%s\n", f.Path, f.Patch)
 	}
 	return b.String()
 }

@@ -9,9 +9,20 @@ import (
 // Severities a finding may carry.
 var Severities = []string{"blocker", "major", "minor", "nit"}
 
+// Reason codes recorded in runs.stats for dropped findings.
+const (
+	CodeNotInDiff       = "ungrounded_line"
+	CodeFileNotInDiff   = "ungrounded_path"
+	CodeWrongSide       = "wrong_side"
+	CodeUnknownSeverity = "unknown_severity"
+	CodeEmptyMessage    = "empty_message"
+	CodeEmptyWhy        = "empty_why"
+)
+
 // Context is what grounding checks against: the PR diff, the rule files at
-// the base sha, and the ids of evidence the worker collected (CI checks,
-// fallow output). Nothing here comes from the model.
+// the base sha, and the ids of evidence the worker collected (when any).
+// Nothing here comes from the model. Evidence is optional support; a
+// finding without a citation is normal.
 type Context struct {
 	Diff     map[string]Lines  // path -> commentable RIGHT lines
 	Rules    map[string]string // source path -> file text at base sha
@@ -22,21 +33,49 @@ type Context struct {
 type Dropped struct {
 	Finding Finding
 	Reason  string
+	Code    string
 }
 
-// Ground keeps the findings that cite a real diff line and a real rule,
-// and drops the rest with a reason. A dropped finding is never posted; the
-// count goes to runs.stats.
-func Ground(out Output, c Context) (kept []Finding, dropped []Dropped) {
-	for _, f := range out.Findings {
-		if reason := c.refuse(f); reason != "" {
-			dropped = append(dropped, Dropped{Finding: f, Reason: reason})
+// Outcome is the result of grounding one model reply.
+type Outcome struct {
+	Kept              []Finding
+	Dropped           []Dropped
+	PolicyStripped    int
+	EvidenceStripped  int
+	BlockerDowngraded int
+}
+
+// Ground keeps the findings that cite a real diff line and explain the
+// defect, and drops the rest with a reason. A dropped finding is never
+// posted. A missing or invalid policy citation, or an unknown evidence
+// id, is stripped and the finding is kept if the rest grounds. Severity
+// "blocker" without a resolved AGENTS.md invariant is downgraded to major.
+func Ground(out Output, c Context) Outcome {
+	var o Outcome
+	for _, raw := range out.Findings {
+		f := raw
+		if reason, code := c.refuse(f); reason != "" {
+			o.Dropped = append(o.Dropped, Dropped{Finding: f, Reason: reason, Code: code})
 			continue
 		}
-		f.Rule.Anchor, _ = canonicalAnchor(f.Rule.Source, c.Rules[f.Rule.Source], f.Rule.Anchor)
-		kept = append(kept, f)
+		if n := c.stripRule(&f); n > 0 {
+			o.PolicyStripped += n
+		}
+		if n := c.stripEvidence(&f); n > 0 {
+			o.EvidenceStripped += n
+		}
+		if f.Severity == "blocker" && !isInvariant(f.Rule) {
+			f.Severity = "major"
+			o.BlockerDowngraded++
+		}
+		if f.Rule != nil {
+			f.Kind = "policy"
+		} else {
+			f.Kind = "general"
+		}
+		o.Kept = append(o.Kept, f)
 	}
-	return kept, dropped
+	return o
 }
 
 // Canonical resolves a rule key ("AGENTS.md#invariants-1") to the spelling
@@ -56,61 +95,103 @@ func (c Context) Canonical(key string) (string, bool) {
 	return key[:i] + "#" + anchor, ok
 }
 
-func (c Context) refuse(f Finding) string {
-	for _, check := range []func(Finding) string{c.diffLine, c.rule, c.evidence, shape} {
-		if reason := check(f); reason != "" {
-			return reason
-		}
+func (c Context) refuse(f Finding) (string, string) {
+	if reason, code := c.diffLine(f); reason != "" {
+		return reason, code
 	}
-	return ""
+	return shape(f)
 }
 
-func shape(f Finding) string {
+func shape(f Finding) (string, string) {
 	switch {
 	case !slices.Contains(Severities, f.Severity):
-		return fmt.Sprintf("unknown severity %q", f.Severity)
+		return fmt.Sprintf("unknown severity %q", f.Severity), CodeUnknownSeverity
 	case strings.TrimSpace(f.Message) == "":
-		return "empty message"
+		return "empty message", CodeEmptyMessage
+	case strings.TrimSpace(f.Why) == "":
+		return "empty why", CodeEmptyWhy
 	}
-	return ""
+	return "", ""
 }
 
-func (c Context) diffLine(f Finding) string {
+func (c Context) diffLine(f Finding) (string, string) {
 	lines, ok := c.Diff[f.Path]
 	switch {
 	case !ok:
-		return fmt.Sprintf("%s is not in the diff", f.Path)
+		return fmt.Sprintf("%s is not in the diff", f.Path), CodeFileNotInDiff
 	case f.Side != "RIGHT":
-		return fmt.Sprintf("side %q: only RIGHT (new code) lines are reviewed", f.Side)
+		return fmt.Sprintf("side %q: only RIGHT (new code) lines are reviewed", f.Side), CodeWrongSide
 	case !lines[f.Line]:
-		return fmt.Sprintf("%s:%d is not a line of the diff", f.Path, f.Line)
+		return fmt.Sprintf("%s:%d is not a line of the diff", f.Path, f.Line), CodeNotInDiff
 	}
-	return ""
+	return "", ""
 }
 
-func (c Context) rule(f Finding) string {
-	text, ok := c.Rules[f.Rule.Source]
-	if !ok {
-		return fmt.Sprintf("rule source %q is not a configured rule file", f.Rule.Source)
+// stripRule removes an invalid or empty policy citation and keeps the
+// finding. A valid citation is canonicalized in place. Returns 1 if a
+// present citation was stripped.
+func (c Context) stripRule(f *Finding) int {
+	if !f.Rule.present() {
+		f.Rule = nil
+		return 0
 	}
-	sp, ok := span(f.Rule.Source, text, f.Rule.Anchor)
-	quote := normalize(f.Rule.Quote)
+	if reason := c.ruleOK(*f.Rule); reason != "" {
+		f.Rule = nil
+		return 1
+	}
+	anchor, _ := canonicalAnchor(f.Rule.Source, c.Rules[f.Rule.Source], f.Rule.Anchor)
+	cp := *f.Rule
+	cp.Anchor = anchor
+	f.Rule = &cp
+	return 0
+}
+
+func (c Context) ruleOK(r Rule) string {
+	text, ok := c.Rules[r.Source]
+	if !ok {
+		return fmt.Sprintf("rule source %q is not a configured rule file", r.Source)
+	}
+	sp, ok := span(r.Source, text, r.Anchor)
+	quote := normalize(r.Quote)
 	switch {
 	case !ok:
-		return fmt.Sprintf("anchor %q not found in %s", f.Rule.Anchor, f.Rule.Source)
+		return fmt.Sprintf("anchor %q not found in %s", r.Anchor, r.Source)
 	case len(quote) < minQuote:
 		return fmt.Sprintf("quote shorter than %d characters", minQuote)
 	case !strings.Contains(normalize(sp), quote):
-		return fmt.Sprintf("quote is not verbatim in %s", f.Rule.Key())
+		return fmt.Sprintf("quote is not verbatim in %s", r.Key())
 	}
 	return ""
 }
 
-func (c Context) evidence(f Finding) string {
-	for _, id := range f.Evidence {
-		if !c.Evidence[id] {
-			return fmt.Sprintf("evidence %q does not exist", id)
-		}
+// stripEvidence drops unknown evidence ids and keeps the finding. Returns
+// the number of ids removed.
+func (c Context) stripEvidence(f *Finding) int {
+	if len(f.Evidence) == 0 {
+		return 0
 	}
-	return ""
+	kept := make([]string, 0, len(f.Evidence))
+	n := 0
+	for _, id := range f.Evidence {
+		if c.Evidence[id] {
+			kept = append(kept, id)
+			continue
+		}
+		n++
+	}
+	f.Evidence = kept
+	return n
+}
+
+// isInvariant reports whether the citation is a resolved AGENTS.md
+// invariant, the only severity that may stay "blocker".
+func isInvariant(r *Rule) bool {
+	if r == nil {
+		return false
+	}
+	if r.Source != "AGENTS.md" {
+		return false
+	}
+	a := r.Anchor
+	return a == "invariants" || strings.HasPrefix(a, "invariants-")
 }

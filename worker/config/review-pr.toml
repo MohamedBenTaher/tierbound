@@ -1,11 +1,14 @@
-# review-pr agent config. Plan Phase 5 (docs/V2_ACTIONS.md section 4.2).
+# review-pr agent config. Plan Phase 5 (docs/V2_ACTIONS.md section 4.2);
+# proposed general-review redesign: docs/GENERAL_REVIEW.md.
 # Proposes github_pr_review actions: findings on a pull request, each
-# grounded in a diff line and a quoted repo rule, posted only after a human
-# approves the exact payload. Never approves a PR.
+# grounded in a diff line and a defect explanation (repo policy optional),
+# posted only after a human approves the exact payload. Never approves a PR.
+# Language-agnostic: works on any codebase. This repo's CI linters are not
+# the product.
 #
-# config_hash covers prompt, model, tool_grant, tier, provider and the
-# [review] policy; `queue` only routes jobs. Inactive until its golden set
-# (evals/review-pr) passes the gate for this exact hash. Blocking
+# config_hash covers prompt, guide, model, tool_grant, tier, provider and
+# the [review] policy; `queue` only routes jobs. Inactive until its golden
+# set (evals/review-pr) passes the gate for this exact hash. Blocking
 # (REQUEST_CHANGES) additionally needs the `block` capability, granted only
 # when the eval clears the stricter bar; nobody holds it today.
 
@@ -18,6 +21,7 @@ tier = "draft"
 provider = "openai"
 model = "gpt-6.1-sol"
 prompt_path = "prompts/review-pr.md"
+guide_path = "prompts/review-guide.md"
 
 # github.propose_review: this agent proposes github_pr_review only.
 tool_grant = ["github.read_pulls", "github.propose_review"]
@@ -25,7 +29,9 @@ tool_grant = ["github.read_pulls", "github.propose_review"]
 queue = "jobs_review"
 
 [review]
-# Read at the PR's base sha, so a PR cannot weaken the rules it is judged by.
+# Optional policy overlay, read at the PR's base sha so a PR cannot
+# weaken the rules it is judged by. Absence of a matching rule does not
+# drop a general finding. Policy sources may be empty on other repos.
 rule_sources = ["AGENTS.md", "docs/review-rules.md"]
 # Only a grounded blocker citing one of these may request changes (and only
 # with the block capability).

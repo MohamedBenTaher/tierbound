@@ -111,14 +111,15 @@ func TestProviderHashedOnlyWhenSet(t *testing.T) {
 	}
 }
 
-// V2_ACTIONS 4.2: review-policy is part of config_hash, so changing which
-// rules may block re-runs the eval gate. A review grant needs rule sources.
+// V2_ACTIONS 4.2 / GENERAL_REVIEW: review-policy is part of config_hash, so
+// changing which rules may block re-runs the eval gate. A review grant may
+// have empty policy sources. The guide is hashed when set.
 func TestReviewPolicyIsHashed(t *testing.T) {
 	c, err := Load(filepath.Join("..", "..", "config", "review-pr.toml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.Grants(GrantProposeReview) || len(c.Review.RuleSources) == 0 || c.Provider != "openai" {
+	if !c.Grants(GrantProposeReview) || c.Guide == "" || c.Provider != "openai" {
 		t.Fatalf("review-pr config: %+v", c)
 	}
 	h0, _ := c.Hash()
@@ -137,7 +138,25 @@ func TestReviewPolicyIsHashed(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, "p.md"), []byte("p"), 0o600)
 	cfg := "name='r'\ntier='draft'\nmodel='m'\nprompt_path='p.md'\ntool_grant=['github.propose_review']\n"
 	_ = os.WriteFile(filepath.Join(dir, "c.toml"), []byte(cfg), 0o600)
-	if _, err := Load(filepath.Join(dir, "c.toml")); err == nil {
-		t.Fatal("review grant without rule_sources loaded")
+	loaded, err := Load(filepath.Join(dir, "c.toml"))
+	if err != nil {
+		t.Fatalf("review grant without rule_sources: %v", err)
+	}
+	if len(loaded.Review.RuleSources) != 0 {
+		t.Fatalf("empty policy sources: %+v", loaded.Review)
+	}
+}
+
+func TestGuideContentIsHashed(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "p.md"), []byte("prompt"), 0o600)
+	_ = os.WriteFile(filepath.Join(dir, "g.md"), []byte("guide A"), 0o600)
+	body := "name='r'\ntier='draft'\nmodel='m'\nprompt_path='p.md'\nguide_path='g.md'\ntool_grant=['github.propose_review']\n"
+	_ = os.WriteFile(filepath.Join(dir, "c.toml"), []byte(body), 0o600)
+	a := hashOf(t, filepath.Join(dir, "c.toml"))
+	_ = os.WriteFile(filepath.Join(dir, "g.md"), []byte("guide B"), 0o600)
+	b := hashOf(t, filepath.Join(dir, "c.toml"))
+	if a == b {
+		t.Fatal("changing guide content did not change config_hash")
 	}
 }

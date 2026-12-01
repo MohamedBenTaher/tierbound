@@ -43,7 +43,7 @@ func finding(path string, line int, key, severity string) review.Finding {
 	src, anchor := key[:len(key)-len(anchorOf(key))-1], anchorOf(key)
 	return review.Finding{
 		Path: path, Line: line, Side: "RIGHT", Severity: severity,
-		Rule: review.Rule{Source: src, Anchor: anchor, Quote: quotes[key]}, Evidence: []string{}, Message: "m",
+		Rule: &review.Rule{Source: src, Anchor: anchor, Quote: quotes[key]}, Evidence: []string{}, Message: "m", Why: "w",
 	}
 }
 
@@ -163,5 +163,50 @@ func TestReviewScorerMatchesEquivalentAnchor(t *testing.T) {
 	out["v02-no-verify-in-script"] = reply(t, []review.Finding{f})
 	if rep := s.Score(out, p); rep.Recall != 1 || rep.Precision != 1 {
 		t.Fatalf("long anchor scored as a miss: %+v", rep)
+	}
+}
+
+// A fixture may expect a general finding with no rule_any; the scorer
+// matches it by path and line alone, and LoadReview still accepts it.
+func TestReviewScorerMatchesGeneralFinding(t *testing.T) {
+	s, p := loadReviewSet(t)
+	var fx *ReviewFixture
+	for i := range s.Fixtures {
+		if s.Fixtures[i].ID == "c01-readme-typo" {
+			fx = &s.Fixtures[i]
+			break
+		}
+	}
+	if fx == nil || len(fx.Input.Files) == 0 {
+		t.Fatal("c01-readme-typo missing")
+	}
+	// First RIGHT-side line of the first file is a legal general expected finding.
+	path := fx.Input.Files[0].Path
+	lines := review.ParsePatch(fx.Input.Files[0].Patch)
+	line := 0
+	for n, ok := range lines {
+		if ok && (line == 0 || n < line) {
+			line = n
+		}
+	}
+	out := oracle(t, s)
+	fx.Expect.Findings = []ExpectedFinding{{Path: path, Line: line, Severity: "major"}}
+	if err := fx.validate(); err != nil {
+		t.Fatalf("general expected finding rejected: %v", err)
+	}
+	general := review.Finding{
+		Path: path, Line: line, Side: "RIGHT", Severity: "major",
+		Message: "The change is incorrect.", Why: "Callers will see the wrong result.",
+	}
+	out[fx.ID] = reply(t, []review.Finding{general})
+	rep := s.Score(out, p)
+	var got ReviewFixtureResult
+	for _, r := range rep.Results {
+		if r.ID == fx.ID {
+			got = r
+		}
+	}
+	if got.Matched != 1 || got.Kept != 1 {
+		t.Fatalf("general finding not matched: %+v (line %d path %s)", got, line, path)
 	}
 }

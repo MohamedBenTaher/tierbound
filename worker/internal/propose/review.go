@@ -19,7 +19,8 @@ type PRFetcher interface {
 
 // proposeReview builds one github_pr_review (V2_ACTIONS 4.2): read the diff
 // and the rules at base_sha, ask the model for findings, drop every finding
-// that is not grounded, and let policy pick the verdict.
+// that is not grounded in a diff line and a defect explanation, and let
+// policy pick the verdict.
 func proposeReview(ctx context.Context, d Deps, msg pgmq.Message, job Job, agentID string) (proposal, error) {
 	if d.PRs == nil {
 		return proposal{}, errors.New("review agent has no PR fetcher")
@@ -28,6 +29,7 @@ func proposeReview(ctx context.Context, d Deps, msg pgmq.Message, job Job, agent
 	if err != nil {
 		return proposal{}, err
 	}
+	in.Guide = d.Config.Guide
 	raw, err := draftSlow(ctx, d, msg, in.Message())
 	if err != nil {
 		return proposal{}, err
@@ -41,16 +43,16 @@ func proposeReview(ctx context.Context, d Deps, msg pgmq.Message, job Job, agent
 		return proposal{}, err
 	}
 	rc := in.Context()
-	kept, dropped := review.Ground(out, rc)
+	got := review.Ground(out, rc)
 	policy := review.Policy{BlockingRules: d.Config.Review.BlockingRules, Status: d.Config.Review.Status}.Resolve(rc)
-	verdict := review.Decide(kept, policy, canBlock)
+	verdict := review.Decide(got.Kept, policy, canBlock)
 	return proposal{
 		kind:    KindGitHubPRReview,
 		target:  map[string]any{"repo": job.Repo, "pr_number": job.PRNumber, "head_sha": job.HeadSha},
-		payload: review.Payload(kept, out.Summary, verdict),
-		stats:   reviewStats(len(out.Findings), dropped),
+		payload: review.Payload(got.Kept, out.Summary, verdict),
+		stats:   reviewStats(len(out.Findings), got),
 		subject: runSubject(job.PRNumber, job.Title),
-		note:    fmt.Sprintf(" (%d findings kept, %d ungrounded dropped, %s)", len(kept), len(dropped), verdict.Event),
+		note:    fmt.Sprintf(" (%d findings kept, %d ungrounded dropped, %s)", len(got.Kept), len(got.Dropped), verdict.Event),
 	}, nil
 }
 
@@ -90,14 +92,25 @@ func canBlock(ctx context.Context, d Deps, agentID string) (bool, error) {
 	return ok, nil
 }
 
-func reviewStats(proposed int, dropped []review.Dropped) map[string]any {
-	reasons := make([]any, 0, len(dropped))
-	for _, dr := range dropped {
+func reviewStats(proposed int, o review.Outcome) map[string]any {
+	reasons := make([]any, 0, len(o.Dropped))
+	byCode := map[string]int{}
+	for _, dr := range o.Dropped {
 		reasons = append(reasons, fmt.Sprintf("%s:%d: %s", dr.Finding.Path, dr.Finding.Line, dr.Reason))
+		if dr.Code != "" {
+			byCode[dr.Code]++
+		}
 	}
-	return map[string]any{
-		"findings_proposed": proposed,
-		"ungrounded":        len(dropped),
-		"ungrounded_why":    reasons,
+	stats := map[string]any{
+		"findings_proposed":              proposed,
+		"ungrounded":                     len(o.Dropped),
+		"ungrounded_why":                 reasons,
+		"bad_policy_citation_stripped":   o.PolicyStripped,
+		"bad_evidence_citation_stripped": o.EvidenceStripped,
+		"blocker_downgraded":             o.BlockerDowngraded,
 	}
+	for code, n := range byCode {
+		stats[code] = n
+	}
+	return stats
 }

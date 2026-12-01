@@ -18,6 +18,10 @@ import (
 // matched to the expected ones (same path, line within line_tolerance, rule
 // key among rule_any), and the set is scored on:
 //
+// Matching is path, line within line_tolerance, and (when rule_any is
+// set) a rule key among rule_any. A general expected finding has no
+// rule_any and matches on path and line alone.
+//
 //   - precision: matched kept findings / kept findings;
 //   - recall: matched expected findings / expected findings;
 //   - grounding: kept / proposed, how much the model invents;
@@ -140,8 +144,8 @@ func (f ReviewFixture) validate() error {
 	}
 	ctx := f.Input.Context()
 	for _, e := range f.Expect.Findings {
-		if !ctx.Diff[e.Path][e.Line] || len(e.RuleAny) == 0 {
-			return fmt.Errorf("expected finding %s:%d is not a diff line or has no rule_any", e.Path, e.Line)
+		if !ctx.Diff[e.Path][e.Line] {
+			return fmt.Errorf("expected finding %s:%d is not a diff line", e.Path, e.Line)
 		}
 		for _, k := range e.RuleAny {
 			if _, ok := ctx.Canonical(k); !ok {
@@ -229,15 +233,15 @@ func (s *ReviewSet) scoreFixture(f ReviewFixture, out string, p review.Policy, c
 		return r
 	}
 	rc := f.Input.Context()
-	kept, dropped := review.Ground(parsed, rc)
+	got := review.Ground(parsed, rc)
 	p = p.Resolve(rc)
-	for _, d := range dropped {
+	for _, d := range got.Dropped {
 		r.Dropped = append(r.Dropped, fmt.Sprintf("%s:%d %s", d.Finding.Path, d.Finding.Line, d.Reason))
 	}
-	r.Proposed, r.Kept = len(parsed.Findings), len(kept)
-	r.Verdict = review.Decide(kept, p, true).Event
+	r.Proposed, r.Kept = len(parsed.Findings), len(got.Kept)
+	r.Verdict = review.Decide(got.Kept, p, true).Event
 	used := make([]bool, len(f.Expect.Findings))
-	for _, k := range kept {
+	for _, k := range got.Kept {
 		i := s.match(f.Expect.Findings, used, k, rc)
 		r.Matched += b2i(i >= 0)
 		s.countBlocking(c, p, k, f.Expect.Findings, i)
@@ -268,8 +272,14 @@ func (s *ReviewSet) countBlocking(c *counts, p review.Policy, k review.Finding, 
 // an equivalent anchor spelling of the expected rule is a hit.
 func (s *ReviewSet) match(exp []ExpectedFinding, used []bool, k review.Finding, rc review.Context) int {
 	for i, e := range exp {
-		if used[i] || e.Path != k.Path || abs(e.Line-k.Line) > s.Rubric.LineTolerance ||
-			!slices.ContainsFunc(e.RuleAny, func(r string) bool { ck, _ := rc.Canonical(r); return ck == k.Rule.Key() }) {
+		if used[i] || e.Path != k.Path || abs(e.Line-k.Line) > s.Rubric.LineTolerance {
+			continue
+		}
+		if len(e.RuleAny) == 0 {
+			used[i] = true
+			return i
+		}
+		if k.Rule == nil || !slices.ContainsFunc(e.RuleAny, func(r string) bool { ck, _ := rc.Canonical(r); return ck == k.Rule.Key() }) {
 			continue
 		}
 		used[i] = true

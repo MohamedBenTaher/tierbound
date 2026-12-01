@@ -1,7 +1,8 @@
 // Package review turns a model's review of a pull request into a
-// github_pr_review payload (docs/V2_ACTIONS.md section 4): strict output
-// parsing, grounding (every finding cites a real diff line and a real repo
-// rule, or it is dropped), and a verdict decided by policy, not the model.
+// github_pr_review payload (docs/V2_ACTIONS.md section 4, redesigned in
+// docs/GENERAL_REVIEW.md): strict output parsing, grounding (every finding
+// cites a real diff line and explains the defect, or it is dropped), and a
+// verdict decided by policy, not the model.
 package review
 
 import (
@@ -12,8 +13,8 @@ import (
 	"strings"
 )
 
-// Rule is the repo rule a finding cites: a file at the base sha, an anchor
-// inside it, and a verbatim quote.
+// Rule is an optional repo-policy citation: a file at the base sha, an
+// anchor inside it, and a verbatim quote. A finding does not need a rule.
 type Rule struct {
 	Source string `json:"source"`
 	Anchor string `json:"anchor"`
@@ -23,16 +24,23 @@ type Rule struct {
 // Key is "source#anchor", the form review-policy lists blocking rules in.
 func (r Rule) Key() string { return r.Source + "#" + r.Anchor }
 
+// present reports whether the citation has any of its fields set.
+func (r *Rule) present() bool {
+	return r != nil && (strings.TrimSpace(r.Source) != "" || strings.TrimSpace(r.Anchor) != "" || strings.TrimSpace(r.Quote) != "")
+}
+
 // Finding is one review comment the model proposes.
 type Finding struct {
 	Path       string   `json:"path"`
 	Line       int      `json:"line"`
 	Side       string   `json:"side"`
 	Severity   string   `json:"severity"`
-	Rule       Rule     `json:"rule"`
+	Rule       *Rule    `json:"rule,omitempty"`
 	Evidence   []string `json:"evidence"`
 	Message    string   `json:"message"`
+	Why        string   `json:"why"`
 	Suggestion string   `json:"suggestion"`
+	Kind       string   `json:"kind,omitempty"`
 }
 
 // Output is the strict JSON the model must return.

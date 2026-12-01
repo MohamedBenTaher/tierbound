@@ -13,7 +13,7 @@ import (
 // golden is one loaded golden set, whichever scorer it uses.
 type golden interface {
 	summary() string
-	prompts() []prompt
+	prompts(cfg agentconfig.Config) []prompt
 	grade(outputs map[string]string, cfg agentconfig.Config) gates
 }
 
@@ -44,7 +44,7 @@ func (g perFixtureGolden) summary() string {
 		len(g.Fixtures), g.Rubric.Threshold, len(g.Rubric.MustNotSay))
 }
 
-func (g perFixtureGolden) prompts() []prompt {
+func (g perFixtureGolden) prompts(_ agentconfig.Config) []prompt {
 	out := make([]prompt, 0, len(g.Fixtures))
 	for _, f := range g.Fixtures {
 		out = append(out, prompt{f.ID, propose.FormIssueMessage(f.Issue.GitHub())})
@@ -67,10 +67,12 @@ func (g reviewGolden) summary() string {
 		r.Block.BlockerPrecision, r.Block.BlockerRecall, r.Block.MaxFalseBlocks)
 }
 
-func (g reviewGolden) prompts() []prompt {
+func (g reviewGolden) prompts(cfg agentconfig.Config) []prompt {
 	out := make([]prompt, 0, len(g.Fixtures))
 	for _, f := range g.Fixtures {
-		out = append(out, prompt{f.ID, f.Input.Message()})
+		in := f.Input
+		in.Guide = cfg.Guide
+		out = append(out, prompt{f.ID, in.Message()})
 	}
 	return out
 }

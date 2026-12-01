@@ -69,10 +69,10 @@ func reviewAgent(t *testing.T, deps *Deps, agentID string) *[]string {
 	deps.Drafter = fakeDrafter{body: `{"summary":"One least-privilege risk.","findings":[
 		{"path":"supabase/migrations/x.sql","line":2,"side":"RIGHT","severity":"blocker",
 		 "rule":{"source":"AGENTS.md","anchor":"invariants-1","quote":"The worker never holds write credentials or the GitHub App key."},
-		 "evidence":[],"message":"Grants the worker a write on approvals.","suggestion":"Drop the grant."},
+		 "evidence":[],"message":"Grants the worker a write on approvals.","why":"The worker would hold a write grant.","suggestion":"Drop the grant."},
 		{"path":"supabase/migrations/x.sql","line":40,"side":"RIGHT","severity":"major",
 		 "rule":{"source":"AGENTS.md","anchor":"invariants-1","quote":"The worker never holds write credentials or the GitHub App key."},
-		 "evidence":[],"message":"Invented line.","suggestion":""}]}`}
+		 "evidence":[],"message":"Invented line.","why":"This line is not in the diff.","suggestion":""}]}`}
 	return refs
 }
 
