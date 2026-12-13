@@ -54,6 +54,8 @@ type Job struct {
 	// Title is the PR title ingest copies from the webhook (review jobs
 	// only; display context for runs.subject, never part of the action).
 	Title string `json:"title"`
+	// Author is the PR author's login, for the same display context.
+	Author string `json:"author_login"`
 }
 
 // subject is "repo#n" for logs.
@@ -203,19 +205,22 @@ func draftProposal(ctx context.Context, d Deps, msg pgmq.Message, job Job, agent
 		return proposal{}, err
 	}
 	p, err := buildProposal(kindFor(d.Config), job, draft)
-	p.subject = runSubject(job.IssueNumber, issue.Title)
+	p.subject = runSubject(job.IssueNumber, issue.Title, "")
 	return p, err
 }
 
 // runSubject is runs.subject: the issue or PR a run was about, for the
 // approval tools' titles. Display only; nil records nothing.
-func runSubject(number int, title string) map[string]any {
+func runSubject(number int, title, author string) map[string]any {
 	if number <= 0 {
 		return nil
 	}
 	s := map[string]any{"number": number}
 	if title != "" {
 		s["title"] = title
+	}
+	if author != "" {
+		s["author"] = author
 	}
 	return s
 }

@@ -3,7 +3,7 @@
 // one-line summary, and an age. Display only: nothing here feeds the hash,
 // and approving still binds to payload_hash (AGENTS.md invariant 2).
 //
-// Titles use runs.subject ({number, title} of the issue or PR the run was
+// Titles use runs.subject ({number, title, author} of the issue or PR the run was
 // about). It is untrusted GitHub text, so it is flattened to one line and
 // truncated; a missing subject only shortens the title.
 
@@ -50,11 +50,11 @@ function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-type Subject = { number: number; title: string };
+type Subject = { number: number; title: string; author: string };
 
 function subjectOf(row: ActionRow): Subject {
   const s = obj(obj(row.runs).subject);
-  return { number: Number(s.number) || 0, title: oneLine(s.title) };
+  return { number: Number(s.number) || 0, title: oneLine(s.title), author: oneLine(s.author, 40) };
 }
 
 function withTitle(head: string, title: string): string {
@@ -95,7 +95,7 @@ const gh = (repo: unknown) => `https://github.com/${repo}`;
 const VIEWS: Record<string, KindView> = {
   github_pr_review: {
     label: "PR review",
-    title: (t, _p, s) => withTitle(`Review PR #${t.pr_number}`, s.title),
+    title: (t, _p, s) => withTitle(`Review PR #${t.pr_number}${s.author ? ` by @${s.author}` : ""}`, s.title),
     link: (t) => `${gh(t.repo)}/pull/${t.pr_number}`,
     summary: (_t, p) => reviewSummary(p),
     ref: (t) => `PR #${t.pr_number}`,

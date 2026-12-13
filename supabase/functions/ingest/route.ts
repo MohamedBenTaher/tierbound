@@ -99,6 +99,7 @@ function routePullRequest(body: Obj): Routed {
     base_sha: shaOf(pr.base),
     // Display only (runs.subject); never part of the action or its hash.
     title: String(pr.title ?? "").slice(0, 300),
+    author: String(obj(pr.user).login ?? "").slice(0, 100),
   };
   if (
     malformed([

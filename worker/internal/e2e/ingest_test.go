@@ -191,7 +191,7 @@ func TestIngestPullRequestFeedsReview(t *testing.T) {
 		got := ih.wantQueued(t, d, map[string]int{"jobs_review": 1})
 		want := map[string]any{
 			"repo": ih.repo, "pr_number": float64(number), "head_sha": prHead, "base_sha": prBase,
-			"title": "refactor(worker): share one GitHub GET", "delivery_id": d,
+			"title": "refactor(worker): share one GitHub GET", "author": "octocat", "delivery_id": d,
 		}
 		if fmt.Sprint(got["jobs_review"][0]) != fmt.Sprint(want) {
 			t.Fatalf("%s: message = %v, want %v", action, got["jobs_review"][0], want)
