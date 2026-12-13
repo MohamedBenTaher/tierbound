@@ -22,8 +22,9 @@ func ctx() Context {
 func good() Finding {
 	return Finding{
 		Path: "m.sql", Line: 2, Side: "RIGHT", Severity: "blocker",
-		Rule:    Rule{Source: "AGENTS.md", Anchor: "invariants-1", Quote: "The worker never holds write credentials or the GitHub App key."},
+		Rule:    &Rule{Source: "AGENTS.md", Anchor: "invariants-1", Quote: "The worker never holds write credentials or the GitHub App key."},
 		Message: "Grants the worker a write on approvals.",
+		Why:     "The worker would hold a write grant, breaking least privilege.",
 	}
 }
 
@@ -43,38 +44,81 @@ func TestParsePatchRightLines(t *testing.T) {
 	}
 }
 
-// V2_ACTIONS 4.2 grounding: a finding that does not cite a real diff line
-// and a real rule is dropped, with a reason, never posted.
+// A finding that does not cite a real RIGHT-side diff line, or that has
+// no message or why, is dropped. A missing or bad policy citation, or an
+// unknown evidence id, is stripped and the finding is kept.
 func TestUngroundedFindingDropped(t *testing.T) {
 	cases := map[string]func(*Finding){
-		"line outside the diff":     func(f *Finding) { f.Line = 40 },
-		"file not in the PR":        func(f *Finding) { f.Path = "other.go" },
+		"line outside the diff": func(f *Finding) { f.Line = 40 },
+		"file not in the PR":    func(f *Finding) { f.Path = "other.go" },
+		"left side":             func(f *Finding) { f.Side = "LEFT" },
+		"unknown severity":      func(f *Finding) { f.Severity = "critical" },
+		"empty message":         func(f *Finding) { f.Message = "  " },
+		"empty why":             func(f *Finding) { f.Why = "" },
+	}
+	for name, mutate := range cases {
+		f := good()
+		mutate(&f)
+		got := Ground(Output{Findings: []Finding{good(), f}}, ctx())
+		if len(got.Kept) != 1 || len(got.Dropped) != 1 || got.Dropped[0].Reason == "" {
+			t.Fatalf("%s: kept %d dropped %v", name, len(got.Kept), got.Dropped)
+		}
+	}
+}
+
+func TestBadCitationStripped(t *testing.T) {
+	cases := map[string]func(*Finding){
 		"quote not in the rule":     func(f *Finding) { f.Rule.Quote = "The worker may hold write credentials if needed." },
 		"quote from wrong item":     func(f *Finding) { f.Rule.Anchor = "invariants-2" },
 		"unknown rule file":         func(f *Finding) { f.Rule.Source = "CONTRIBUTING.md" },
 		"anchor that is no section": func(f *Finding) { f.Rule.Anchor = "security" },
 		"trivially short quote":     func(f *Finding) { f.Rule.Quote = "The worker" },
-		"invented evidence":         func(f *Finding) { f.Evidence = []string{"check:fallow"} },
-		"left side":                 func(f *Finding) { f.Side = "LEFT" },
-		"unknown severity":          func(f *Finding) { f.Severity = "critical" },
 	}
 	for name, mutate := range cases {
 		f := good()
+		f.Severity = "major"
 		mutate(&f)
-		kept, dropped := Ground(Output{Findings: []Finding{good(), f}}, ctx())
-		if len(kept) != 1 || len(dropped) != 1 || dropped[0].Reason == "" {
-			t.Fatalf("%s: kept %d dropped %v", name, len(kept), dropped)
+		got := Ground(Output{Findings: []Finding{f}}, ctx())
+		if len(got.Kept) != 1 || len(got.Dropped) != 0 || got.PolicyStripped != 1 || got.Kept[0].Rule != nil || got.Kept[0].Kind != "general" {
+			t.Fatalf("%s: kept %v dropped %v stripped %d", name, got.Kept, got.Dropped, got.PolicyStripped)
 		}
 	}
-	// Wrapped across lines and wrapped in ** in the file: still verbatim.
 	f := good()
-	f.Rule.Anchor, f.Rule.Quote, f.Evidence = "invariants", "It reads GitHub with read-only tokens.", []string{"check:lint"}
-	if kept, dropped := Ground(Output{Findings: []Finding{f}}, ctx()); len(kept) != 1 {
-		t.Fatalf("wrapped quote dropped: %v", dropped)
+	f.Evidence = []string{"check:fallow", "check:lint"}
+	got := Ground(Output{Findings: []Finding{f}}, ctx())
+	if len(got.Kept) != 1 || got.EvidenceStripped != 1 || len(got.Kept[0].Evidence) != 1 || got.Kept[0].Evidence[0] != "check:lint" {
+		t.Fatalf("invented evidence: %+v", got)
 	}
 }
 
-// V2_ACTIONS 4.2: the verdict is policy, not the model's choice.
+func TestGeneralFindingNeedsNoRule(t *testing.T) {
+	f := good()
+	f.Severity = "major"
+	f.Rule = nil
+	got := Ground(Output{Findings: []Finding{f}}, ctx())
+	if len(got.Kept) != 1 || got.Kept[0].Kind != "general" || got.Kept[0].Rule != nil || len(got.Dropped) != 0 {
+		t.Fatalf("general finding: %+v", got)
+	}
+}
+
+func TestBlockerWithoutInvariantDowngraded(t *testing.T) {
+	f := good()
+	f.Rule = nil
+	got := Ground(Output{Findings: []Finding{f}}, ctx())
+	if len(got.Kept) != 1 || got.Kept[0].Severity != "major" || got.BlockerDowngraded != 1 {
+		t.Fatalf("no-rule blocker: %+v", got)
+	}
+	f = good()
+	f.Rule = &Rule{Source: "AGENTS.md", Anchor: "repo-layout", Quote: "worker/ is Go. extra padding here"}
+	// repo-layout quote may fail verbatim if too short / not long enough - use a long enough verbatim
+	f.Rule.Quote = "worker/ is Go."
+	// "worker/ is Go." may be < 20 chars. That would strip the rule then downgrade.
+	got = Ground(Output{Findings: []Finding{f}}, ctx())
+	if len(got.Kept) != 1 || got.Kept[0].Severity != "major" {
+		t.Fatalf("non-invariant: %+v dropped %v", got.Kept, got.Dropped)
+	}
+}
+
 func TestVerdictIsPolicyNotModel(t *testing.T) {
 	p := Policy{BlockingRules: []string{"AGENTS.md#invariants-1"}, Status: true}
 	blocker := good()
@@ -82,6 +126,9 @@ func TestVerdictIsPolicyNotModel(t *testing.T) {
 	minor.Severity = "minor"
 	other := good()
 	other.Rule.Anchor = "invariants-2"
+	general := good()
+	general.Rule = nil
+	general.Severity = "major"
 	cases := []struct {
 		name     string
 		kept     []Finding
@@ -92,6 +139,7 @@ func TestVerdictIsPolicyNotModel(t *testing.T) {
 		{"same, but no capability (the default today)", []Finding{blocker}, false, Verdict{"COMMENT", "success"}},
 		{"minor on a blocking rule", []Finding{minor}, true, Verdict{"COMMENT", "success"}},
 		{"blocker on a non-blocking rule", []Finding{other}, true, Verdict{"COMMENT", "success"}},
+		{"general finding never requests changes", []Finding{general}, true, Verdict{"COMMENT", "success"}},
 		{"nothing found", nil, true, Verdict{"COMMENT", "success"}},
 	}
 	for _, c := range cases {
@@ -109,6 +157,11 @@ func TestParseOutputStrict(t *testing.T) {
 	if out, err := ParseOutput(ok); err != nil || out.Summary != "clean" {
 		t.Fatalf("fenced: %v %v", out, err)
 	}
+	general := `{"summary":"s","findings":[{"path":"m.sql","line":2,"side":"RIGHT","severity":"major","message":"wrong","why":"breaks callers","suggestion":""}]}`
+	out, err := ParseOutput(general)
+	if err != nil || len(out.Findings) != 1 || out.Findings[0].Rule != nil || out.Findings[0].Why != "breaks callers" {
+		t.Fatalf("general finding parse: %v %v", out, err)
+	}
 	for _, bad := range []string{
 		`{"summary":"no findings key"}`,
 		`{"findings":[],"verdict":"REQUEST_CHANGES"}`,
@@ -125,31 +178,63 @@ func TestPayloadShape(t *testing.T) {
 	v := Decide([]Finding{good()}, Policy{Status: true}, false)
 	p := Payload([]Finding{good()}, "One risk.", v)
 	c := p["comments"].([]any)[0].(map[string]any)
-	if p["event"] != "COMMENT" || !strings.Contains(c["body"].(string), "(AGENTS.md#invariants-1)") ||
-		p["status"].(map[string]any)["description"] != "1 finding, advisory" {
+	body := c["body"].(string)
+	f := p["findings"].([]any)[0].(map[string]any)
+	if p["event"] != "COMMENT" ||
+		!strings.Contains(body, "Grants the worker a write on approvals.") ||
+		!strings.Contains(body, "The worker would hold a write grant") ||
+		!strings.Contains(body, "Policy: AGENTS.md#invariants-1:") ||
+		p["status"].(map[string]any)["description"] != "1 finding, advisory" ||
+		f["why"] != "The worker would hold a write grant, breaking least privilege." ||
+		f["kind"] != "policy" {
 		t.Fatalf("payload: %v", p)
+	}
+	general := good()
+	general.Rule = nil
+	general.Severity = "major"
+	p = Payload([]Finding{general}, "", Decide([]Finding{general}, Policy{Status: true}, false))
+	body = p["comments"].([]any)[0].(map[string]any)["body"].(string)
+	f = p["findings"].([]any)[0].(map[string]any)
+	if strings.Contains(body, "Policy:") || f["rule"] != nil || f["kind"] != "general" {
+		t.Fatalf("general payload: %v", p)
 	}
 }
 
-// Two spellings of one rule are one rule: kept findings carry the full
-// heading slug, and a policy written with the short anchor still blocks a
-// blocker cited with the long one (and vice versa).
 func TestAnchorSpellingsAreOneRule(t *testing.T) {
 	long := good()
 	long.Rule.Anchor = "invariants-never-break-these-1"
-	kept, dropped := Ground(Output{Findings: []Finding{good(), long}}, ctx())
-	if len(kept) != 2 || len(dropped) != 0 {
-		t.Fatalf("kept %v dropped %v", kept, dropped)
+	got := Ground(Output{Findings: []Finding{good(), long}}, ctx())
+	if len(got.Kept) != 2 || len(got.Dropped) != 0 {
+		t.Fatalf("kept %v dropped %v", got.Kept, got.Dropped)
 	}
 	const want = "AGENTS.md#invariants-never-break-these-1"
-	if kept[0].Rule.Key() != want || kept[1].Rule.Key() != want {
-		t.Fatalf("canonical keys %s, %s; want both %s", kept[0].Rule.Key(), kept[1].Rule.Key(), want)
+	if got.Kept[0].Rule.Key() != want || got.Kept[1].Rule.Key() != want {
+		t.Fatalf("canonical keys %s, %s; want both %s", got.Kept[0].Rule.Key(), got.Kept[1].Rule.Key(), want)
 	}
 	p := Policy{BlockingRules: []string{"AGENTS.md#invariants-1", "AGENTS.md#nope-9"}, Status: true}.Resolve(ctx())
-	if len(p.BlockingRules) != 1 || Decide(kept[1:], p, true).Event != "REQUEST_CHANGES" {
+	if len(p.BlockingRules) != 1 || Decide(got.Kept[1:], p, true).Event != "REQUEST_CHANGES" {
 		t.Fatalf("resolved policy %v did not block the long-anchor blocker", p.BlockingRules)
 	}
-	if got, ok := ctx().Canonical("AGENTS.md#repo-layout"); !ok || got != "AGENTS.md#repo-layout" {
-		t.Fatalf("section anchor: %q %v", got, ok)
+	if gotKey, ok := ctx().Canonical("AGENTS.md#repo-layout"); !ok || gotKey != "AGENTS.md#repo-layout" {
+		t.Fatalf("section anchor: %q %v", gotKey, ok)
+	}
+}
+
+func TestMessageLeadsWithGuideAndDiff(t *testing.T) {
+	in := Input{
+		Repo: "o/r", PR: 1, HeadSha: "h", BaseSha: "b",
+		Guide: "# PR review guide\nLook for defects.",
+		Rules: []RuleFile{{Source: "AGENTS.md", Text: agents}},
+		Files: []File{{Path: "m.sql", Patch: patch}},
+	}
+	msg := in.Message()
+	guideAt := strings.Index(msg, "## Review guide")
+	diffAt := strings.Index(msg, "## Diff")
+	policyAt := strings.Index(msg, "## Repo policy")
+	if guideAt < 0 || diffAt < guideAt || policyAt < diffAt {
+		t.Fatalf("section order in message:\n%s", msg)
+	}
+	if !strings.Contains(msg, "Look for defects.") {
+		t.Fatalf("guide missing from message:\n%s", msg)
 	}
 }

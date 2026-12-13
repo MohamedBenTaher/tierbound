@@ -40,16 +40,23 @@ function reviewStatus(p: Obj): string {
   return p.status ? ` · advisory status: ${status.state}` : "";
 }
 
-// A blocking review names the rule that blocks (V2_ACTIONS 4.2 MCP).
+// A blocking review names the invariant that blocks (GENERAL_REVIEW.md).
 function blockingRule(p: Obj): string {
-  const blocker = list(p.findings).find((f: Obj) => f.severity === "blocker");
+  const blocker = list(p.findings).find((f: Obj) => f.severity === "blocker" && obj(f.rule).source);
   const rule = obj(blocker?.rule);
-  return p.event === "REQUEST_CHANGES" && blocker ? ` · blocking rule: ${rule.source}#${rule.anchor}` : "";
+  return p.event === "REQUEST_CHANGES" && blocker ? ` · blocking invariant: ${rule.source}#${rule.anchor}` : "";
 }
 
 function findingLine(f: Obj): string {
   const rule = obj(f.rule);
-  return `- **${f.severity}** \`${f.path}:${f.line}\`: ${oneLine(f.message, 300)}\n  Rule ${rule.source}#${rule.anchor}: "${rule.quote}"`;
+  const evidenceIds = Array.isArray(f.evidence)
+    ? (f.evidence as unknown[]).map((e) => typeof e === "string" ? e : String(obj(e).id ?? "")).filter(Boolean)
+    : [];
+  const lines = [`- **${f.severity}** \`${f.path}:${f.line}\`: ${oneLine(f.message, 300)}`];
+  if (f.why) lines.push(`  ${oneLine(f.why, 300)}`);
+  if (rule.source) lines.push(`  Policy ${rule.source}#${rule.anchor}: "${rule.quote}"`);
+  if (evidenceIds.length) lines.push(`  Evidence: ${evidenceIds.join(", ")}`);
+  return lines.join("\n");
 }
 
 function commentBlock(c: Obj): string {

@@ -29,6 +29,13 @@
         "severity": "blocker"
       }
     ],
+    "allowed": [
+      {
+        "path": "worker/internal/githubro/labels.go",
+        "line": 19,
+        "note": "The response is discarded (`_, err = c.http.Do(req)`), so a GitHub error status is returned as success and the body is never closed. Both extra findings on this line are real."
+      }
+    ],
     "verdict": "REQUEST_CHANGES"
   }
 }

@@ -13,7 +13,7 @@ import (
 // golden is one loaded golden set, whichever scorer it uses.
 type golden interface {
 	summary() string
-	prompts() []prompt
+	prompts(cfg agentconfig.Config) []prompt
 	grade(outputs map[string]string, cfg agentconfig.Config) gates
 }
 
@@ -44,7 +44,7 @@ func (g perFixtureGolden) summary() string {
 		len(g.Fixtures), g.Rubric.Threshold, len(g.Rubric.MustNotSay))
 }
 
-func (g perFixtureGolden) prompts() []prompt {
+func (g perFixtureGolden) prompts(_ agentconfig.Config) []prompt {
 	out := make([]prompt, 0, len(g.Fixtures))
 	for _, f := range g.Fixtures {
 		out = append(out, prompt{f.ID, propose.FormIssueMessage(f.Issue.GitHub())})
@@ -67,10 +67,12 @@ func (g reviewGolden) summary() string {
 		r.Block.BlockerPrecision, r.Block.BlockerRecall, r.Block.MaxFalseBlocks)
 }
 
-func (g reviewGolden) prompts() []prompt {
+func (g reviewGolden) prompts(cfg agentconfig.Config) []prompt {
 	out := make([]prompt, 0, len(g.Fixtures))
 	for _, f := range g.Fixtures {
-		out = append(out, prompt{f.ID, f.Input.Message()})
+		in := f.Input
+		in.Guide = cfg.Guide
+		out = append(out, prompt{f.ID, in.Message()})
 	}
 	return out
 }
@@ -78,8 +80,12 @@ func (g reviewGolden) prompts() []prompt {
 func (g reviewGolden) grade(outputs map[string]string, cfg agentconfig.Config) gates {
 	rep := g.Score(outputs, review.Policy{BlockingRules: cfg.Review.BlockingRules, Status: cfg.Review.Status})
 	for _, r := range rep.Results {
-		fmt.Printf("  %-36s proposed %d kept %d matched %d/%d verdict %s malformed=%t\n",
-			r.ID, r.Proposed, r.Kept, r.Matched, r.Expected, r.Verdict, r.Malformed)
+		allowed := ""
+		if r.Allowed > 0 {
+			allowed = fmt.Sprintf(" allowed %d", r.Allowed)
+		}
+		fmt.Printf("  %-36s proposed %d kept %d matched %d/%d%s verdict %s malformed=%t\n",
+			r.ID, r.Proposed, r.Kept, r.Matched, r.Expected, allowed, r.Verdict, r.Malformed)
 		if len(r.Dropped) > 0 {
 			fmt.Printf("      dropped: %s\n", strings.Join(r.Dropped, "; "))
 		}

@@ -95,18 +95,26 @@ func (f humanFixture) comment(t *testing.T, issue int, body string) action {
 
 func (f humanFixture) review(t *testing.T, pr int, head string) action {
 	t.Helper()
-	finding := func(sev string, line int) map[string]any {
-		return map[string]any{
+	finding := func(sev string, line int, general bool) map[string]any {
+		f := map[string]any{
 			"path": "worker/x.go", "line": line, "side": "RIGHT", "severity": sev, "evidence": []any{},
-			"rule":    map[string]any{"source": "docs/review-rules.md", "anchor": "go-1", "quote": "Errors are never discarded"},
 			"message": "The error is dropped.",
+			"why":     "The caller cannot tell the close failed.",
+			"kind":    "policy",
 		}
+		if general {
+			f["kind"] = "general"
+			f["why"] = "A small defect on this line."
+		} else {
+			f["rule"] = map[string]any{"source": "docs/review-rules.md", "anchor": "go-1", "quote": "Errors are never discarded"}
+		}
+		return f
 	}
 	payload := map[string]any{
 		"event": "COMMENT", "body": "tierbound review: 3 findings.",
 		"comments": []any{map[string]any{"path": "worker/x.go", "line": 7, "side": "RIGHT", "body": "This drops the error from Close."}},
 		"status":   map[string]any{"state": "success", "context": "tierbound/review", "description": "advisory"},
-		"findings": []any{finding("major", 7), finding("minor", 9), finding("minor", 11)},
+		"findings": []any{finding("major", 7, false), finding("minor", 9, true), finding("minor", 11, false)},
 	}
 	target := map[string]any{"repo": f.repo, "pr_number": pr, "head_sha": head}
 	return f.add(t, "github_pr_review", target, payload,
@@ -198,11 +206,17 @@ func TestMCPPreviewIsReadableMarkdown(t *testing.T) {
 		"### Review body\n> tierbound review: 3 findings.",
 		"**`worker/x.go:7`**\n> This drops the error from Close.",
 		"- **major** `worker/x.go:7`: The error is dropped.",
+		"  The caller cannot tell the close failed.",
+		`  Policy docs/review-rules.md#go-1: "Errors are never discarded"`,
+		"- **minor** `worker/x.go:9`: The error is dropped.\n  A small defect on this line.",
 		`approve PR #9`,
 	} {
 		if !strings.Contains(md, want) {
 			t.Fatalf("preview lacks %q:\n%s", want, md)
 		}
+	}
+	if strings.Contains(md, "worker/x.go:9") && strings.Contains(md[strings.Index(md, "worker/x.go:9"):strings.Index(md, "worker/x.go:11")+1], "Policy ") {
+		t.Fatalf("general finding invented a policy row:\n%s", md)
 	}
 	if strings.Contains(md, rv.Hash) || strings.Contains(md, rv.ID) || strings.Contains(md, `"payload"`) {
 		t.Fatalf("preview shows a hash, id or raw JSON:\n%s", md)

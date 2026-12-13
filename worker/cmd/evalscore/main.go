@@ -128,7 +128,7 @@ func draftAll(cfg agentconfig.Config, hash string, set golden) (evals.Recording,
 		RecordedAt: time.Now().UTC().Format(time.RFC3339),
 		Outputs:    map[string]string{},
 	}
-	for _, pr := range set.prompts() {
+	for _, pr := range set.prompts(cfg) {
 		out, err := draftWithBackoff(client, cfg.Prompt, pr.message)
 		if err != nil {
 			return evals.Recording{}, fmt.Errorf("fixture %s: %w", pr.id, err)
