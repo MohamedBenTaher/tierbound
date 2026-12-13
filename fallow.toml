@@ -1,7 +1,8 @@
 # fallow.toml - Codebase analysis configuration
 # See https://fallow.tools/docs/ for documentation
 
-entry = ["supabase/functions/*/index.ts", "scripts/demo-record/record.mjs"]
+# Deno tests (`deno test`) are entry points too: nothing imports them.
+entry = ["supabase/functions/*/index.ts", "supabase/functions/**/*.test.ts", "scripts/demo-record/record.mjs"]
 
 [duplicates]
 # Hide pair-only clones; focus on widespread copy-paste worth refactoring.
