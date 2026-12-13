@@ -191,6 +191,15 @@ function sameSecret(a: string, b: string): boolean {
   return diff === 0;
 }
 
+// During a rotation the new secret is set as EFFECTOR_WEBHOOK_SECRET_NEXT
+// first, so the function accepts both while the database webhook (Vault) is
+// switched over; the old one is dropped afterwards (runbooks/hosted-setup.md).
+function authorized(header: string): boolean {
+  const current = Deno.env.get("EFFECTOR_WEBHOOK_SECRET") ?? "";
+  const next = Deno.env.get("EFFECTOR_WEBHOOK_SECRET_NEXT") ?? "";
+  return (current !== "" && sameSecret(header, current)) || (next !== "" && header === next);
+}
+
 // Database-webhook body ({record: {action_id}}) or a direct {action_id}.
 function actionIdFrom(body: unknown): string | null {
   const b = body as { action_id?: unknown; record?: { action_id?: unknown } } | null;
@@ -211,9 +220,8 @@ const STATUS: Record<Outcome["outcome"], number> = {
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
-  const secret = Deno.env.get("EFFECTOR_WEBHOOK_SECRET");
-  if (!secret) return json({ error: "EFFECTOR_WEBHOOK_SECRET not set" }, 500);
-  if (!sameSecret(req.headers.get("x-tierbound-webhook-secret") ?? "", secret)) {
+  if (!Deno.env.get("EFFECTOR_WEBHOOK_SECRET")) return json({ error: "EFFECTOR_WEBHOOK_SECRET not set" }, 500);
+  if (!authorized(req.headers.get("x-tierbound-webhook-secret") ?? "")) {
     return json({ error: "unauthorized" }, 401);
   }
   let actionId: string | null;

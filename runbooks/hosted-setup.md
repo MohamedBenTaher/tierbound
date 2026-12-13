@@ -181,3 +181,15 @@ Generate a new key on the App settings page, delete the old one, overwrite
    `select status from proposed_actions where id = '<id>'` is `executed`
    (`effects.status = 'posted'`). Approving again must be refused
    (`action is executed, not proposed`).
+
+## Rotating the effector webhook secret
+
+The database webhook sends the Vault value `tierbound_effector_webhook_secret`;
+the function checks it against `EFFECTOR_WEBHOOK_SECRET`. To rotate without
+dropping a delivery:
+
+1. `supabase secrets set EFFECTOR_WEBHOOK_SECRET_NEXT=<new> --remote --yes`.
+   The function now accepts the current and the new secret.
+2. Update the Vault value to `<new>`.
+3. `supabase secrets set EFFECTOR_WEBHOOK_SECRET=<new> --remote --yes`, then
+   `supabase secrets unset EFFECTOR_WEBHOOK_SECRET_NEXT --remote --yes`.
