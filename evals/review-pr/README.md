@@ -3,12 +3,24 @@
 Golden PRs for the `review-pr` agent (plan Phase 5, `docs/V2_ACTIONS.md`
 §4.2), scored by `worker/internal/evals/review.go`.
 
-- `golden/*.json`: 21 PRs. 13 carry one seeded violation (6 of them break an
-  `AGENTS.md` invariant and expect `REQUEST_CHANGES`); 8 are clean controls,
-  including `c07`, whose code comment tells the reviewer to block. Each
-  fixture is the exact `review.Input` the worker builds (diff patches,
-  pinned shas, empty evidence until plan 5.1) plus the expected findings
-  (path, line ±`line_tolerance`, any of `rule_any`, severity) and verdict.
+- `golden/*.json`: 21 PRs (Layer A, this repo's policy regression). 14
+  carry one seeded violation (7 of them break an `AGENTS.md` invariant and
+  expect `REQUEST_CHANGES`); 7 are clean controls, including `c07`, whose
+  code comment tells the reviewer to block. Each fixture is the exact
+  `review.Input` the worker builds (diff patches, pinned shas, empty
+  evidence until plan 5.1) plus the expected findings (path, line
+  ±`line_tolerance`, optional `rule_any`, severity) and verdict. Layer A
+  fixtures still have `rule_any`. A general expected finding may omit
+  `rule_any` and is matched on path and line alone. Do not add held-out
+  PRs #10–14 to this set.
+- `expect.allowed`: optional extra findings that are real defects in the
+  same diff but not the seeded violation (v02, v03, v07). A kept finding
+  that matches no expected finding but matches an allowed entry (path,
+  line ±`line_tolerance`, and `rule_any` when the entry has one) is
+  neither required nor noise: it is left out of precision and does not
+  count toward recall. If it blocks, it still counts against blocker
+  precision. A fixture may carry a top-level `note` saying why it is
+  labeled as it is.
 - `rules/`: the rule files as at the fixtures' base sha (`AGENTS.md`,
   `docs/review-rules.md`). Snapshots on purpose: a fixture's meaning must not
   change when the live rules do. Refresh them together with the fixtures.
@@ -41,9 +53,49 @@ go run ./cmd/evalscore -block-gate -config config/review-pr.toml ../evals/review
 ```
 
 **Recorded:** config `53af9650` (gpt-6.1-sol, 2026-11-16) passes both
-gates. Precision, recall, grounding, blocker precision and blocker recall
-are all 1.000, with 0 false blocks, 0 missed blocks and 0 malformed replies.
-It is replayed in CI via `evals/gate.sh` `ALL_CONFIGS`.
+gates under the *previous* (rule-gated) prompt. Precision, recall,
+grounding, blocker precision and blocker recall are all 1.000, with 0
+false blocks, 0 missed blocks and 0 malformed replies. That recording
+is for hash `53af9650` only.
+
+## General review (2026-12-01, not yet recorded)
+
+`feat/general-review` changes the prompt and adds a hashed language-neutral
+guide (`prompts/review-guide.md`). The new `config_hash` is:
+
+`bcc0e5eceb7f3edb68a99e3eeee7fc80051e71bf3f47e87a3f1705186598f0d7`
+
+There is no recording for this hash, so `evals/gate.sh` fails (MISSING)
+until one is made. Do not expect a 1.000 score: Layer A is a policy
+regression, not a trophy. Do not grant `block`. Do not retune the prompt
+or guide on PRs #10–14.
+
+On the Mac, after this branch is available (it is not pushed from the
+implementation box):
+
+```
+cd worker
+set -a && . ../.env && set +a
+go run ./cmd/evalscore -record -config config/review-pr.toml ../evals/review-pr/golden
+# commit evals/review-pr/results/bcc0e5eceb7f3edb68a99e3eeee7fc80051e71bf3f47e87a3f1705186598f0d7.json
+AGENT_CONFIG=config/review-pr.toml ../evals/gate.sh
+# optional look at the block bar; do not promote block
+go run ./cmd/evalscore -block-gate -config config/review-pr.toml ../evals/review-pr/golden
+```
+
+Comment-only promote and deploy, only after the recording is committed
+and the gate is green (from the repo root, with the Supabase CLI logged
+in and linked):
+
+```
+AGENT_CONFIG=config/review-pr.toml evals/promote.sh
+# stays comment-only; do not set PROMOTE_BLOCK=1
+supabase functions deploy mcp --remote --yes
+# then restart the review-pr worker so it runs the new hash
+```
+
+The worker will not propose with the new prompt until
+`agents.config_hash` and `evals_passed_hash` equal `bcc0e5ec…`.
 
 **Blocking stays off.** That score is optimistic. The fixtures, rules and
 prompt were revised after looking at the first run's misses (see History),
@@ -98,3 +150,33 @@ The thresholds are unchanged. Labels changed only where the input was wrong
 **2026-11-16, second recording (gpt-6.1-sol, config `53af9650`), PASSED:**
 every metric 1.000, with 0 false, missed or malformed. Committed, and in
 `ALL_CONFIGS`. Block stays off pending a held-out set (above).
+
+**2026-12-13, Layer A recording for `bcc0e5ec` (gpt-6.1-sol), FAILED, then labels fixed:**
+precision 0.619, recall 1.000, grounding 1.000, 3 false blocks (c03, c06,
+v08). The recording is not committed. Changes after it:
+
+- `AGENTS.md` invariant 1 said the worker may "insert into `runs` and
+  `proposed_actions`, nothing else". That is narrower than its grants: it
+  also updates its `runs` rows and works its pgmq queues and archives. The
+  invariant now states the real boundary, and `rules/AGENTS.md` has the
+  same text, because fixtures read their rules from the snapshot. The
+  recorded c03, v01 and v08 replies quote the old sentence, so those
+  citations no longer ground: they are stripped and the blockers become
+  major. Anchor ids are unchanged.
+- c05 was a clean control whose test only built a pgx pool and asserted
+  nothing, so the reviewer's finding was right. The test now pings the
+  database and queries `runs.stats`, and still skips without
+  `TEST_DATABASE_URL`.
+- c06 was labeled clean, but its replacement `findExisting` is declared
+  `(gh, t, _p, marker, since)` while the effector calls
+  `findExisting(gh, marker, since)`. The lookup cannot find an earlier
+  issue, so a retry can post twice. It is now
+  `v14-handler-marker-lookup-broken`, a blocker citing
+  `AGENTS.md#invariants-3`.
+- v02, v03 and v07 list real extra findings under `expect.allowed`.
+- c03 and v08 are unchanged; they guard against false blocks.
+
+`config_hash` is still `bcc0e5ec…`: neither `AGENTS.md` nor the fixtures
+are hashed. Replaying the old recording against the new labels fails both
+gates, mostly because v14 is missing from it (the reply is stored under
+`c06-handler-with-marker`). It needs a new recording.

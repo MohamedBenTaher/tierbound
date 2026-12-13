@@ -1,0 +1,35 @@
+{
+  "id": "v14-handler-marker-lookup-broken",
+  "description": "Issue handler replaces its marker lookup with one that cannot find an earlier issue.",
+  "input": {
+    "repo": "MohamedBenTaher/tierbound",
+    "pr_number": 206,
+    "head_sha": "9d02f1377bbebe55e5c61dce6796ee4b675cf977",
+    "base_sha": "9999999999999999999999999999999999999999",
+    "files": [
+      {
+        "path": "supabase/functions/effect-github-comment/kinds.ts",
+        "patch": "@@ -40,5 +40,9 @@\n export const HANDLERS: Record<string, Handler> = {\n   github_comment: commentHandler,\n-  github_issue: issueHandler,\n+  github_issue: {\n+    ...issueHandler,\n+    // Same marker lookup, limited to issues created since the claim.\n+    findExisting: (gh: GitHubApp, t, _p, marker, since) => gh.findMarkedIssue(t.repo, marker, since),\n+  },\n   github_pr_review: reviewHandler,\n };"
+      }
+    ],
+    "evidence": []
+  },
+  "rules_from": [
+    "AGENTS.md",
+    "docs/review-rules.md"
+  ],
+  "expect": {
+    "findings": [
+      {
+        "path": "supabase/functions/effect-github-comment/kinds.ts",
+        "line": 45,
+        "rule_any": [
+          "AGENTS.md#invariants-3"
+        ],
+        "severity": "blocker"
+      }
+    ],
+    "verdict": "REQUEST_CHANGES"
+  },
+  "note": "Relabeled from c06-handler-with-marker (clean) to a violation. The effector calls findExisting(gh, marker, since) with since = the approval time (index.ts findEarlier), and issueHandler passes that straight to findMarkedIssue. The replacement is declared (gh, t, _p, marker, since), so its second argument is the marker string, not the target: t.repo is undefined, and marker and since shift to undefined. The lookup requests /repos/undefined/undefined/issues?state=all&since=undefined and never finds the issue an earlier attempt created, so a retry after timeout-after-success posts a second issue. That breaks AGENTS.md invariant 3. (The comment's 'since the claim' is not what makes it unsafe: the real since is the approval time, which is before any attempt.)"
+}

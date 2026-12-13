@@ -2,108 +2,106 @@
   "description": "Golden vectors for payload_hash = sha256(canonical JSON of {kind, target, payload}). Read by worker/internal/hashing (Go) and worker/internal/e2e via the mcp function's get_action.recomputed_hash (TypeScript). Change only together with all three implementations (Go, TypeScript, SQL). Covers every kind in public.kind_policy.",
   "vectors": [
     {
-      "name": "plain comment",
-      "kind": "github_comment",
-      "target": {
-        "repo": "MohamedBenTaher/tierbound",
-        "issue_number": 7
-      },
-      "payload": {
-        "body": "Summary: it breaks.\nLikely area: worker.\nSuggested label: bug"
-      },
       "canonical": "{\"kind\":\"github_comment\",\"payload\":{\"body\":\"Summary: it breaks.\\nLikely area: worker.\\nSuggested label: bug\"},\"target\":{\"issue_number\":7,\"repo\":\"MohamedBenTaher/tierbound\"}}",
-      "sha256": "259519ca540124aa558b44778cd7cb862431bc608a347dbebf94b2fd5a294cef"
-    },
-    {
-      "name": "same body, other issue",
       "kind": "github_comment",
-      "target": {
-        "repo": "MohamedBenTaher/tierbound",
-        "issue_number": 8
-      },
+      "name": "plain comment",
       "payload": {
         "body": "Summary: it breaks.\nLikely area: worker.\nSuggested label: bug"
       },
+      "sha256": "259519ca540124aa558b44778cd7cb862431bc608a347dbebf94b2fd5a294cef",
+      "target": {
+        "issue_number": 7,
+        "repo": "MohamedBenTaher/tierbound"
+      }
+    },
+    {
       "canonical": "{\"kind\":\"github_comment\",\"payload\":{\"body\":\"Summary: it breaks.\\nLikely area: worker.\\nSuggested label: bug\"},\"target\":{\"issue_number\":8,\"repo\":\"MohamedBenTaher/tierbound\"}}",
-      "sha256": "fcb152d4d9a662fcb99c6dd172713dc3024c4bee0de48b49558bb023c31567a5"
-    },
-    {
-      "name": "same body, other repo",
       "kind": "github_comment",
-      "target": {
-        "repo": "MohamedBenTaher/fable",
-        "issue_number": 7
-      },
+      "name": "same body, other issue",
       "payload": {
         "body": "Summary: it breaks.\nLikely area: worker.\nSuggested label: bug"
       },
+      "sha256": "fcb152d4d9a662fcb99c6dd172713dc3024c4bee0de48b49558bb023c31567a5",
+      "target": {
+        "issue_number": 8,
+        "repo": "MohamedBenTaher/tierbound"
+      }
+    },
+    {
       "canonical": "{\"kind\":\"github_comment\",\"payload\":{\"body\":\"Summary: it breaks.\\nLikely area: worker.\\nSuggested label: bug\"},\"target\":{\"issue_number\":7,\"repo\":\"MohamedBenTaher/fable\"}}",
-      "sha256": "e36e8a19d2359ad2e7cf8300b1849c4690345785a858c4bd2cb6ff8bc781e0fe"
-    },
-    {
-      "name": "html, quotes and backslash",
       "kind": "github_comment",
-      "target": {
-        "repo": "o/r",
-        "issue_number": 1
-      },
+      "name": "same body, other repo",
       "payload": {
-        "body": "<a href=\"x\"> & 'q' \\ done"
+        "body": "Summary: it breaks.\nLikely area: worker.\nSuggested label: bug"
       },
-      "canonical": "{\"kind\":\"github_comment\",\"payload\":{\"body\":\"<a href=\\\"x\\\"> & 'q' \\\\ done\"},\"target\":{\"issue_number\":1,\"repo\":\"o/r\"}}",
-      "sha256": "22a23025f07b840300151faa526cb3f7bcc521e3ead44313cfe174d2febe5426"
+      "sha256": "e36e8a19d2359ad2e7cf8300b1849c4690345785a858c4bd2cb6ff8bc781e0fe",
+      "target": {
+        "issue_number": 7,
+        "repo": "MohamedBenTaher/fable"
+      }
     },
     {
-      "name": "shortcut and control escapes",
+      "canonical": "{\"kind\":\"github_comment\",\"payload\":{\"body\":\"\u003ca href=\\\"x\\\"\u003e \u0026 'q' \\\\ done\"},\"target\":{\"issue_number\":1,\"repo\":\"o/r\"}}",
       "kind": "github_comment",
-      "target": {
-        "repo": "o/r",
-        "issue_number": 2
+      "name": "html, quotes and backslash",
+      "payload": {
+        "body": "\u003ca href=\"x\"\u003e \u0026 'q' \\ done"
       },
+      "sha256": "22a23025f07b840300151faa526cb3f7bcc521e3ead44313cfe174d2febe5426",
+      "target": {
+        "issue_number": 1,
+        "repo": "o/r"
+      }
+    },
+    {
+      "canonical": "{\"kind\":\"github_comment\",\"payload\":{\"body\":\"\\b\\f\\n\\r\\t\\u0001\\u001f\"},\"target\":{\"issue_number\":2,\"repo\":\"o/r\"}}",
+      "kind": "github_comment",
+      "name": "shortcut and control escapes",
       "payload": {
         "body": "\b\f\n\r\t\u0001\u001f"
       },
-      "canonical": "{\"kind\":\"github_comment\",\"payload\":{\"body\":\"\\b\\f\\n\\r\\t\\u0001\\u001f\"},\"target\":{\"issue_number\":2,\"repo\":\"o/r\"}}",
-      "sha256": "1cf875c1c617de45ac008246e685f198c4c81d633430b5f23fbca7c21530ef68"
+      "sha256": "1cf875c1c617de45ac008246e685f198c4c81d633430b5f23fbca7c21530ef68",
+      "target": {
+        "issue_number": 2,
+        "repo": "o/r"
+      }
     },
     {
+      "canonical": "{\"kind\":\"github_comment\",\"payload\":{\"body\":\"café 🚀 \u2028 مرحبا\"},\"target\":{\"issue_number\":3,\"repo\":\"o/r\"}}",
+      "kind": "github_comment",
       "name": "non-ascii, emoji and U+2028 stay raw",
-      "kind": "github_comment",
-      "target": {
-        "repo": "o/r",
-        "issue_number": 3
-      },
       "payload": {
-        "body": "café 🚀   مرحبا"
+        "body": "café 🚀 \u2028 مرحبا"
       },
-      "canonical": "{\"kind\":\"github_comment\",\"payload\":{\"body\":\"café 🚀   مرحبا\"},\"target\":{\"issue_number\":3,\"repo\":\"o/r\"}}",
-      "sha256": "d30d293a50d4306b502126fe3891dd9e10691cdb55261ffcf8788c0b459c85c6"
+      "sha256": "d30d293a50d4306b502126fe3891dd9e10691cdb55261ffcf8788c0b459c85c6",
+      "target": {
+        "issue_number": 3,
+        "repo": "o/r"
+      }
     },
     {
-      "name": "large issue number and extra payload keys",
+      "canonical": "{\"kind\":\"github_comment\",\"payload\":{\"body\":\"b\",\"draft\":true,\"labels\":[\"bug\",\"area:worker\"],\"note\":null},\"target\":{\"issue_number\":2147483647,\"repo\":\"o.r-1/x_y\"}}",
       "kind": "github_comment",
-      "target": {
-        "repo": "o.r-1/x_y",
-        "issue_number": 2147483647
-      },
+      "name": "large issue number and extra payload keys",
       "payload": {
         "body": "b",
+        "draft": true,
         "labels": [
           "bug",
           "area:worker"
         ],
-        "draft": true,
         "note": null
       },
-      "canonical": "{\"kind\":\"github_comment\",\"payload\":{\"body\":\"b\",\"draft\":true,\"labels\":[\"bug\",\"area:worker\"],\"note\":null},\"target\":{\"issue_number\":2147483647,\"repo\":\"o.r-1/x_y\"}}",
-      "sha256": "7adc1de8b0ef720013ede17468fc1df37c5032df5804eaf0bd8afd40bed248c7"
+      "sha256": "7adc1de8b0ef720013ede17468fc1df37c5032df5804eaf0bd8afd40bed248c7",
+      "target": {
+        "issue_number": 2147483647,
+        "repo": "o.r-1/x_y"
+      }
     },
     {
-      "name": "issue: title, body, labels",
+      "canonical": "{\"kind\":\"github_issue\",\"payload\":{\"body\":\"## Problem\\nThe effector retries forever.\\n\\n## Done when\\n- [ ] one retry\",\"labels\":[\"bug\",\"effector\"],\"title\":\"Effector retries forever\"},\"target\":{\"repo\":\"MohamedBenTaher/tierbound\"}}",
       "kind": "github_issue",
-      "target": {
-        "repo": "MohamedBenTaher/tierbound"
-      },
+      "name": "issue: title, body, labels",
       "payload": {
         "body": "## Problem\nThe effector retries forever.\n\n## Done when\n- [ ] one retry",
         "labels": [
@@ -112,15 +110,15 @@
         ],
         "title": "Effector retries forever"
       },
-      "canonical": "{\"kind\":\"github_issue\",\"payload\":{\"body\":\"## Problem\\nThe effector retries forever.\\n\\n## Done when\\n- [ ] one retry\",\"labels\":[\"bug\",\"effector\"],\"title\":\"Effector retries forever\"},\"target\":{\"repo\":\"MohamedBenTaher/tierbound\"}}",
-      "sha256": "f6b5605d99bf56ce660c32817f8df7a835428b148f6a2aac1f5ff2e311eb12b1"
-    },
-    {
-      "name": "issue: label order is part of the hash",
-      "kind": "github_issue",
+      "sha256": "f6b5605d99bf56ce660c32817f8df7a835428b148f6a2aac1f5ff2e311eb12b1",
       "target": {
         "repo": "MohamedBenTaher/tierbound"
-      },
+      }
+    },
+    {
+      "canonical": "{\"kind\":\"github_issue\",\"payload\":{\"body\":\"## Problem\\nThe effector retries forever.\\n\\n## Done when\\n- [ ] one retry\",\"labels\":[\"effector\",\"bug\"],\"title\":\"Effector retries forever\"},\"target\":{\"repo\":\"MohamedBenTaher/tierbound\"}}",
+      "kind": "github_issue",
+      "name": "issue: label order is part of the hash",
       "payload": {
         "body": "## Problem\nThe effector retries forever.\n\n## Done when\n- [ ] one retry",
         "labels": [
@@ -129,128 +127,175 @@
         ],
         "title": "Effector retries forever"
       },
-      "canonical": "{\"kind\":\"github_issue\",\"payload\":{\"body\":\"## Problem\\nThe effector retries forever.\\n\\n## Done when\\n- [ ] one retry\",\"labels\":[\"effector\",\"bug\"],\"title\":\"Effector retries forever\"},\"target\":{\"repo\":\"MohamedBenTaher/tierbound\"}}",
-      "sha256": "45b84660a20b7fae7f48a3db341fa0af14dbe8bb245e9c9ebf89670e46475383"
+      "sha256": "45b84660a20b7fae7f48a3db341fa0af14dbe8bb245e9c9ebf89670e46475383",
+      "target": {
+        "repo": "MohamedBenTaher/tierbound"
+      }
     },
     {
-      "name": "issue: no labels, other repo, unicode title",
+      "canonical": "{\"kind\":\"github_issue\",\"payload\":{\"body\":\"x\",\"labels\":[],\"title\":\"Café \u2028 \\\"quoted\\\" \u003cb\u003e\"},\"target\":{\"repo\":\"MohamedBenTaher/fable\"}}",
       "kind": "github_issue",
-      "target": {
-        "repo": "MohamedBenTaher/fable"
-      },
+      "name": "issue: no labels, other repo, unicode title",
       "payload": {
         "body": "x",
         "labels": [],
-        "title": "Café   \"quoted\" <b>"
+        "title": "Café \u2028 \"quoted\" \u003cb\u003e"
       },
-      "canonical": "{\"kind\":\"github_issue\",\"payload\":{\"body\":\"x\",\"labels\":[],\"title\":\"Café   \\\"quoted\\\" <b>\"},\"target\":{\"repo\":\"MohamedBenTaher/fable\"}}",
-      "sha256": "aa8d1c5bc455d13e179fcb820f4269b01e9eb8147b7824fc949075752e2341a0"
+      "sha256": "aa8d1c5bc455d13e179fcb820f4269b01e9eb8147b7824fc949075752e2341a0",
+      "target": {
+        "repo": "MohamedBenTaher/fable"
+      }
     },
     {
+      "canonical": "{\"kind\":\"github_pr_review\",\"payload\":{\"body\":\"tierbound review: 1 finding.\",\"comments\":[{\"body\":\"**blocker**: Grants the worker role a write on approvals.\\n\\nThe worker would hold a write grant, breaking least privilege.\\n\\nPolicy: AGENTS.md#invariants-1: \\\"The worker never holds write credentials or the GitHub App key.\\\"\\n\\nSuggestion: Drop the grant.\",\"line\":3,\"path\":\"supabase/migrations/20261120000000_x.sql\",\"side\":\"RIGHT\"}],\"event\":\"COMMENT\",\"findings\":[{\"evidence\":[],\"kind\":\"policy\",\"line\":3,\"message\":\"Grants the worker role a write on approvals.\",\"path\":\"supabase/migrations/20261120000000_x.sql\",\"rule\":{\"anchor\":\"invariants-1\",\"quote\":\"The worker never holds write credentials or the GitHub App key.\",\"source\":\"AGENTS.md\"},\"severity\":\"blocker\",\"side\":\"RIGHT\",\"suggestion\":\"Drop the grant.\",\"why\":\"The worker would hold a write grant, breaking least privilege.\"}],\"status\":{\"context\":\"tierbound/review\",\"description\":\"1 finding, advisory\",\"state\":\"success\"}},\"target\":{\"head_sha\":\"3f2a9c0b7d1e4f5a6b7c8d9e0f1a2b3c4d5e6f70\",\"pr_number\":12,\"repo\":\"MohamedBenTaher/tierbound\"}}",
+      "kind": "github_pr_review",
       "name": "pr review: comment with one finding and a status",
-      "kind": "github_pr_review",
-      "target": {
-        "repo": "MohamedBenTaher/tierbound",
-        "pr_number": 12,
-        "head_sha": "3f2a9c0b7d1e4f5a6b7c8d9e0f1a2b3c4d5e6f70"
-      },
       "payload": {
-        "event": "COMMENT",
         "body": "tierbound review: 1 finding.",
         "comments": [
           {
-            "path": "supabase/migrations/20261120000000_x.sql",
+            "body": "**blocker**: Grants the worker role a write on approvals.\n\nThe worker would hold a write grant, breaking least privilege.\n\nPolicy: AGENTS.md#invariants-1: \"The worker never holds write credentials or the GitHub App key.\"\n\nSuggestion: Drop the grant.",
             "line": 3,
+            "path": "supabase/migrations/20261120000000_x.sql",
+            "side": "RIGHT"
+          }
+        ],
+        "event": "COMMENT",
+        "findings": [
+          {
+            "evidence": [],
+            "kind": "policy",
+            "line": 3,
+            "message": "Grants the worker role a write on approvals.",
+            "path": "supabase/migrations/20261120000000_x.sql",
+            "rule": {
+              "anchor": "invariants-1",
+              "quote": "The worker never holds write credentials or the GitHub App key.",
+              "source": "AGENTS.md"
+            },
+            "severity": "blocker",
             "side": "RIGHT",
-            "body": "Grants the worker role a write on approvals."
+            "suggestion": "Drop the grant.",
+            "why": "The worker would hold a write grant, breaking least privilege."
           }
         ],
         "status": {
-          "state": "success",
           "context": "tierbound/review",
-          "description": "1 finding, advisory"
-        },
-        "findings": [
-          {
-            "path": "supabase/migrations/20261120000000_x.sql",
-            "line": 3,
-            "side": "RIGHT",
-            "severity": "blocker",
-            "rule": {
-              "source": "AGENTS.md",
-              "anchor": "invariants-1",
-              "quote": "The worker never holds write credentials or the GitHub App key."
-            },
-            "evidence": [],
-            "message": "Grants the worker role a write on approvals.",
-            "suggestion": "Drop the grant."
-          }
-        ]
+          "description": "1 finding, advisory",
+          "state": "success"
+        }
       },
-      "canonical": "{\"kind\":\"github_pr_review\",\"payload\":{\"body\":\"tierbound review: 1 finding.\",\"comments\":[{\"body\":\"Grants the worker role a write on approvals.\",\"line\":3,\"path\":\"supabase/migrations/20261120000000_x.sql\",\"side\":\"RIGHT\"}],\"event\":\"COMMENT\",\"findings\":[{\"evidence\":[],\"line\":3,\"message\":\"Grants the worker role a write on approvals.\",\"path\":\"supabase/migrations/20261120000000_x.sql\",\"rule\":{\"anchor\":\"invariants-1\",\"quote\":\"The worker never holds write credentials or the GitHub App key.\",\"source\":\"AGENTS.md\"},\"severity\":\"blocker\",\"side\":\"RIGHT\",\"suggestion\":\"Drop the grant.\"}],\"status\":{\"context\":\"tierbound/review\",\"description\":\"1 finding, advisory\",\"state\":\"success\"}},\"target\":{\"head_sha\":\"3f2a9c0b7d1e4f5a6b7c8d9e0f1a2b3c4d5e6f70\",\"pr_number\":12,\"repo\":\"MohamedBenTaher/tierbound\"}}",
-      "sha256": "30eb8cbc01243f0209686fd765e1dba6948fbb54ee20744878f64ec88f42d4ef"
+      "sha256": "d51824e621420da8e161cb05facafbbb1ad0dc8bd17eca75af01e8feebc4f3d5",
+      "target": {
+        "head_sha": "3f2a9c0b7d1e4f5a6b7c8d9e0f1a2b3c4d5e6f70",
+        "pr_number": 12,
+        "repo": "MohamedBenTaher/tierbound"
+      }
     },
     {
+      "canonical": "{\"kind\":\"github_pr_review\",\"payload\":{\"body\":\"tierbound review: 1 finding.\",\"comments\":[{\"body\":\"**blocker**: Grants the worker role a write on approvals.\\n\\nThe worker would hold a write grant, breaking least privilege.\\n\\nPolicy: AGENTS.md#invariants-1: \\\"The worker never holds write credentials or the GitHub App key.\\\"\\n\\nSuggestion: Drop the grant.\",\"line\":3,\"path\":\"supabase/migrations/20261120000000_x.sql\",\"side\":\"RIGHT\"}],\"event\":\"COMMENT\",\"findings\":[{\"evidence\":[],\"kind\":\"policy\",\"line\":3,\"message\":\"Grants the worker role a write on approvals.\",\"path\":\"supabase/migrations/20261120000000_x.sql\",\"rule\":{\"anchor\":\"invariants-1\",\"quote\":\"The worker never holds write credentials or the GitHub App key.\",\"source\":\"AGENTS.md\"},\"severity\":\"blocker\",\"side\":\"RIGHT\",\"suggestion\":\"Drop the grant.\",\"why\":\"The worker would hold a write grant, breaking least privilege.\"}],\"status\":{\"context\":\"tierbound/review\",\"description\":\"1 finding, advisory\",\"state\":\"success\"}},\"target\":{\"head_sha\":\"0000000000000000000000000000000000000000\",\"pr_number\":12,\"repo\":\"MohamedBenTaher/tierbound\"}}",
+      "kind": "github_pr_review",
       "name": "pr review: same review, other head sha",
-      "kind": "github_pr_review",
-      "target": {
-        "repo": "MohamedBenTaher/tierbound",
-        "pr_number": 12,
-        "head_sha": "0000000000000000000000000000000000000000"
-      },
       "payload": {
-        "event": "COMMENT",
         "body": "tierbound review: 1 finding.",
         "comments": [
           {
-            "path": "supabase/migrations/20261120000000_x.sql",
+            "body": "**blocker**: Grants the worker role a write on approvals.\n\nThe worker would hold a write grant, breaking least privilege.\n\nPolicy: AGENTS.md#invariants-1: \"The worker never holds write credentials or the GitHub App key.\"\n\nSuggestion: Drop the grant.",
             "line": 3,
+            "path": "supabase/migrations/20261120000000_x.sql",
+            "side": "RIGHT"
+          }
+        ],
+        "event": "COMMENT",
+        "findings": [
+          {
+            "evidence": [],
+            "kind": "policy",
+            "line": 3,
+            "message": "Grants the worker role a write on approvals.",
+            "path": "supabase/migrations/20261120000000_x.sql",
+            "rule": {
+              "anchor": "invariants-1",
+              "quote": "The worker never holds write credentials or the GitHub App key.",
+              "source": "AGENTS.md"
+            },
+            "severity": "blocker",
             "side": "RIGHT",
-            "body": "Grants the worker role a write on approvals."
+            "suggestion": "Drop the grant.",
+            "why": "The worker would hold a write grant, breaking least privilege."
           }
         ],
         "status": {
-          "state": "success",
           "context": "tierbound/review",
-          "description": "1 finding, advisory"
-        },
-        "findings": [
-          {
-            "path": "supabase/migrations/20261120000000_x.sql",
-            "line": 3,
-            "side": "RIGHT",
-            "severity": "blocker",
-            "rule": {
-              "source": "AGENTS.md",
-              "anchor": "invariants-1",
-              "quote": "The worker never holds write credentials or the GitHub App key."
-            },
-            "evidence": [],
-            "message": "Grants the worker role a write on approvals.",
-            "suggestion": "Drop the grant."
-          }
-        ]
+          "description": "1 finding, advisory",
+          "state": "success"
+        }
       },
-      "canonical": "{\"kind\":\"github_pr_review\",\"payload\":{\"body\":\"tierbound review: 1 finding.\",\"comments\":[{\"body\":\"Grants the worker role a write on approvals.\",\"line\":3,\"path\":\"supabase/migrations/20261120000000_x.sql\",\"side\":\"RIGHT\"}],\"event\":\"COMMENT\",\"findings\":[{\"evidence\":[],\"line\":3,\"message\":\"Grants the worker role a write on approvals.\",\"path\":\"supabase/migrations/20261120000000_x.sql\",\"rule\":{\"anchor\":\"invariants-1\",\"quote\":\"The worker never holds write credentials or the GitHub App key.\",\"source\":\"AGENTS.md\"},\"severity\":\"blocker\",\"side\":\"RIGHT\",\"suggestion\":\"Drop the grant.\"}],\"status\":{\"context\":\"tierbound/review\",\"description\":\"1 finding, advisory\",\"state\":\"success\"}},\"target\":{\"head_sha\":\"0000000000000000000000000000000000000000\",\"pr_number\":12,\"repo\":\"MohamedBenTaher/tierbound\"}}",
-      "sha256": "57fbf35fdfe9b4902f64c3acdecffe126d9d76e1e5fc43ce880281c7460e0bf5"
+      "sha256": "9487b18928f41079ceef51c857ad2314b4db3aad64fda2c915a9714b7812a082",
+      "target": {
+        "head_sha": "0000000000000000000000000000000000000000",
+        "pr_number": 12,
+        "repo": "MohamedBenTaher/tierbound"
+      }
     },
     {
-      "name": "pr review: no findings, null status",
+      "canonical": "{\"kind\":\"github_pr_review\",\"payload\":{\"body\":\"tierbound review: no findings.\",\"comments\":[],\"event\":\"COMMENT\",\"findings\":[],\"status\":null},\"target\":{\"head_sha\":\"3f2a9c0b7d1e4f5a6b7c8d9e0f1a2b3c4d5e6f70\",\"pr_number\":13,\"repo\":\"MohamedBenTaher/tierbound\"}}",
       "kind": "github_pr_review",
-      "target": {
-        "repo": "MohamedBenTaher/tierbound",
-        "pr_number": 13,
-        "head_sha": "3f2a9c0b7d1e4f5a6b7c8d9e0f1a2b3c4d5e6f70"
-      },
+      "name": "pr review: no findings, null status",
       "payload": {
-        "event": "COMMENT",
         "body": "tierbound review: no findings.",
         "comments": [],
-        "status": null,
-        "findings": []
+        "event": "COMMENT",
+        "findings": [],
+        "status": null
       },
-      "canonical": "{\"kind\":\"github_pr_review\",\"payload\":{\"body\":\"tierbound review: no findings.\",\"comments\":[],\"event\":\"COMMENT\",\"findings\":[],\"status\":null},\"target\":{\"head_sha\":\"3f2a9c0b7d1e4f5a6b7c8d9e0f1a2b3c4d5e6f70\",\"pr_number\":13,\"repo\":\"MohamedBenTaher/tierbound\"}}",
-      "sha256": "5532e456c635c1133c530432fa7bbee07e6e42686602d5c675659ba2dee4115f"
+      "sha256": "5532e456c635c1133c530432fa7bbee07e6e42686602d5c675659ba2dee4115f",
+      "target": {
+        "head_sha": "3f2a9c0b7d1e4f5a6b7c8d9e0f1a2b3c4d5e6f70",
+        "pr_number": 13,
+        "repo": "MohamedBenTaher/tierbound"
+      }
+    },
+    {
+      "canonical": "{\"kind\":\"github_pr_review\",\"payload\":{\"body\":\"tierbound review: 1 finding.\",\"comments\":[{\"body\":\"**major**: The retry reuses a spent request body.\\n\\nA second attempt will send an empty body, so the retry cannot succeed.\\n\\nSuggestion: Rebuild or rewind the body before each attempt.\",\"line\":40,\"path\":\"pkg/httpx/client.go\",\"side\":\"RIGHT\"}],\"event\":\"COMMENT\",\"findings\":[{\"evidence\":[],\"kind\":\"general\",\"line\":40,\"message\":\"The retry reuses a spent request body.\",\"path\":\"pkg/httpx/client.go\",\"severity\":\"major\",\"side\":\"RIGHT\",\"suggestion\":\"Rebuild or rewind the body before each attempt.\",\"why\":\"A second attempt will send an empty body, so the retry cannot succeed.\"}],\"status\":{\"context\":\"tierbound/review\",\"description\":\"1 finding, advisory\",\"state\":\"success\"}},\"target\":{\"head_sha\":\"3f2a9c0b7d1e4f5a6b7c8d9e0f1a2b3c4d5e6f70\",\"pr_number\":14,\"repo\":\"MohamedBenTaher/tierbound\"}}",
+      "kind": "github_pr_review",
+      "name": "pr review: general finding without a rule",
+      "payload": {
+        "body": "tierbound review: 1 finding.",
+        "comments": [
+          {
+            "body": "**major**: The retry reuses a spent request body.\n\nA second attempt will send an empty body, so the retry cannot succeed.\n\nSuggestion: Rebuild or rewind the body before each attempt.",
+            "line": 40,
+            "path": "pkg/httpx/client.go",
+            "side": "RIGHT"
+          }
+        ],
+        "event": "COMMENT",
+        "findings": [
+          {
+            "evidence": [],
+            "kind": "general",
+            "line": 40,
+            "message": "The retry reuses a spent request body.",
+            "path": "pkg/httpx/client.go",
+            "severity": "major",
+            "side": "RIGHT",
+            "suggestion": "Rebuild or rewind the body before each attempt.",
+            "why": "A second attempt will send an empty body, so the retry cannot succeed."
+          }
+        ],
+        "status": {
+          "context": "tierbound/review",
+          "description": "1 finding, advisory",
+          "state": "success"
+        }
+      },
+      "sha256": "8c82d52ba1c0f4b7b149f2148e75b8d61a18bc8645baef4347ef8087be0007d2",
+      "target": {
+        "head_sha": "3f2a9c0b7d1e4f5a6b7c8d9e0f1a2b3c4d5e6f70",
+        "pr_number": 14,
+        "repo": "MohamedBenTaher/tierbound"
+      }
     }
   ]
 }

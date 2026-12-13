@@ -1,5 +1,5 @@
 // Preview of a github_pr_review action (plan step 5.4, V2_ACTIONS 4.2 "MCP"):
-// the verdict line, a findings table with the quoted rule text, each inline
+// the verdict line, findings (message, why, optional policy/evidence), each inline
 // comment exactly as it will be posted, and the pinned head sha with a link.
 
 type Obj = Record<string, unknown>;
@@ -13,9 +13,9 @@ function list(v: unknown): Obj[] {
 }
 
 function blockingRule(p: Obj): string {
-  const blocker = list(p.findings).find((f) => f.severity === "blocker");
+  const blocker = list(p.findings).find((f) => f.severity === "blocker" && obj(f.rule).source);
   const rule = obj(blocker?.rule);
-  return p.event === "REQUEST_CHANGES" && blocker ? ` · blocking rule: ${rule.source}#${rule.anchor}` : "";
+  return p.event === "REQUEST_CHANGES" && blocker ? ` · blocking invariant: ${rule.source}#${rule.anchor}` : "";
 }
 
 function verdictLine(p: Obj): string {
@@ -26,8 +26,14 @@ function verdictLine(p: Obj): string {
 
 function findingRow(f: Obj): string {
   const rule = obj(f.rule);
-  const evidence = list(f.evidence).length ? ` · evidence ${(f.evidence as string[]).join(", ")}` : "";
-  return `- ${f.path}:${f.line} [${f.severity}] ${rule.source}#${rule.anchor}: "${rule.quote}"${evidence}\n  ${f.message}`;
+  const evidenceIds = Array.isArray(f.evidence)
+    ? (f.evidence as unknown[]).filter((e) => typeof e === "string" && e) as string[]
+    : [];
+  const lines = [`- ${f.path}:${f.line} [${f.severity}] ${f.message}`];
+  if (f.why) lines.push(`  ${f.why}`);
+  if (rule.source) lines.push(`  Policy ${rule.source}#${rule.anchor}: "${rule.quote}"`);
+  if (evidenceIds.length) lines.push(`  Evidence: ${evidenceIds.join(", ")}`);
+  return lines.join("\n");
 }
 
 function commentBlock(c: Obj): string {

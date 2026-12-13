@@ -64,7 +64,7 @@ func TestMCPPreviewsReview(t *testing.T) {
 		"findings": []any{map[string]any{
 			"path": "a.sql", "line": 3, "side": "RIGHT", "severity": "blocker",
 			"rule":     map[string]any{"source": "AGENTS.md", "anchor": "invariants-1", "quote": "The worker never holds write credentials"},
-			"evidence": []any{}, "message": "Grants a write on approvals.", "suggestion": "Drop it.",
+			"evidence": []any{}, "message": "Grants a write on approvals.", "why": "The worker would hold a write grant.", "suggestion": "Drop it.", "kind": "policy",
 		}},
 	}
 	hash, err := hashing.ActionHash("github_pr_review", target, payload)
@@ -82,7 +82,9 @@ func TestMCPPreviewsReview(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Review of o/r#12 at 3f2a9c0", "COMMENT · status success (advisory)",
-		`a.sql:3 [blocker] AGENTS.md#invariants-1: "The worker never holds write credentials"`,
+		`a.sql:3 [blocker] Grants a write on approvals.`,
+		`  Policy AGENTS.md#invariants-1: "The worker never holds write credentials"`,
+		"  The worker would hold a write grant.",
 		"--- a.sql:3 (RIGHT)\nGrants a write on approvals.", "/pull/12/files/" + reviewHead,
 	} {
 		if !strings.Contains(got.Preview, want) {
@@ -90,7 +92,7 @@ func TestMCPPreviewsReview(t *testing.T) {
 		}
 	}
 
-	// A blocking review names the rule that blocks (V2_ACTIONS 4.2 MCP).
+	// A blocking review names the invariant that blocks (GENERAL_REVIEW.md).
 	payload["event"] = "REQUEST_CHANGES"
 	payload["status"] = map[string]any{"state": "failure", "context": "tierbound/review", "description": "blocking"}
 	target["head_sha"] = strings.Repeat("0", 40)
@@ -113,7 +115,7 @@ func TestMCPPreviewsReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	r = h.callTool(t, token, "get_action", map[string]any{"action_id": id})
-	if want := "REQUEST_CHANGES · status failure (advisory) · blocking rule: AGENTS.md#invariants-1"; !strings.Contains(r.Text, want) {
+	if want := "REQUEST_CHANGES · status failure (advisory) · blocking invariant: AGENTS.md#invariants-1"; !strings.Contains(r.Text, want) {
 		t.Fatalf("blocking preview lacks %q: %s", want, r.Text)
 	}
 }

@@ -35,8 +35,9 @@ const GrantProposeIssue = "github.propose_issue"
 const GrantProposeReview = "github.propose_review"
 
 // Review is review-policy (V2_ACTIONS 4.2), part of config_hash when set:
-// which repo files are rules (read at the PR's base sha), which rule keys
+// optional repo policy files (read at the PR's base sha), which rule keys
 // may block, and whether the advisory tierbound/review status is posted.
+// RuleSources may be empty: a repo with no policy still gets a general review.
 type Review struct {
 	RuleSources   []string `toml:"rule_sources"`
 	BlockingRules []string `toml:"blocking_rules"`
@@ -55,11 +56,14 @@ var queueNameRE = regexp.MustCompile(`^[a-z][a-z0-9_]{0,40}$`)
 // Config is one agent's pinned config. Prompt holds the loaded prompt
 // content because the prompt, not its path, is part of the config identity.
 type Config struct {
-	Name       string   `toml:"name"`
-	Tier       Tier     `toml:"tier"`
-	Model      string   `toml:"model"`
-	PromptPath string   `toml:"prompt_path"`
-	ToolGrant  []string `toml:"tool_grant"`
+	Name       string `toml:"name"`
+	Tier       Tier   `toml:"tier"`
+	Model      string `toml:"model"`
+	PromptPath string `toml:"prompt_path"`
+	// GuidePath is the optional review guide, hashed when set (sibling of
+	// the prompt). Used by review-pr; other agents leave it empty.
+	GuidePath string   `toml:"guide_path"`
+	ToolGrant []string `toml:"tool_grant"`
 	// Provider: "groq" (default), "anthropic" or "openai" (V2_ACTIONS 11).
 	// Part of config_hash when set, so switching provider re-runs the gate;
 	// unset keeps the v1 hashes unchanged.
@@ -69,6 +73,7 @@ type Config struct {
 	Queue  string `toml:"queue"`
 	Review Review `toml:"review"`
 	Prompt string `toml:"-"`
+	Guide  string `toml:"-"`
 }
 
 // Load reads a TOML config file and its prompt file. prompt_path resolves
@@ -97,24 +102,35 @@ func Load(path string) (Config, error) {
 	if !slices.Contains([]string{"", "groq", "anthropic", "openai"}, c.Provider) {
 		return Config{}, fmt.Errorf("agentconfig: %s: provider %q: want groq, anthropic or openai", path, c.Provider)
 	}
-	if c.Grants(GrantProposeReview) && len(c.Review.RuleSources) == 0 {
-		return Config{}, fmt.Errorf("agentconfig: %s: %s needs review.rule_sources", path, GrantProposeReview)
-	}
 	if c.PromptPath == "" {
 		return Config{}, fmt.Errorf("agentconfig: %s: prompt_path is required", path)
 	}
-	b, err := os.ReadFile(filepath.Join(filepath.Dir(path), c.PromptPath))
+	dir := filepath.Dir(path)
+	if !filepath.IsLocal(c.PromptPath) {
+		return Config{}, fmt.Errorf("agentconfig: %s: prompt_path %q must be a local path", path, c.PromptPath)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, c.PromptPath)) //nolint:gosec // path is the operator's config plus a local prompt_path
 	if err != nil {
 		return Config{}, fmt.Errorf("agentconfig: %s: read prompt: %w", path, err)
 	}
 	c.Prompt = string(b)
+	if c.GuidePath != "" {
+		if !filepath.IsLocal(c.GuidePath) {
+			return Config{}, fmt.Errorf("agentconfig: %s: guide_path %q must be a local path", path, c.GuidePath)
+		}
+		g, err := os.ReadFile(filepath.Join(dir, c.GuidePath)) //nolint:gosec // path is the operator's config plus a local guide_path
+		if err != nil {
+			return Config{}, fmt.Errorf("agentconfig: %s: read guide: %w", path, err)
+		}
+		c.Guide = string(g)
+	}
 	return c, nil
 }
 
 // Hash returns the config_hash: the hex sha256 of canonical JSON over
-// exactly {prompt, model, tool_grant, tier}. Keys are sorted by the
-// canonical encoder; tool_grant is sorted here because grant order is
-// presentation, not identity.
+// {prompt, model, tool_grant, tier}, plus provider, guide, and review
+// policy when set. Keys are sorted by the canonical encoder; tool_grant
+// is sorted here because grant order is presentation, not identity.
 func (c Config) Hash() (string, error) {
 	grant := slices.Clone(c.ToolGrant)
 	slices.Sort(grant)
@@ -126,6 +142,9 @@ func (c Config) Hash() (string, error) {
 	}
 	if c.Provider != "" {
 		fields["provider"] = c.Provider
+	}
+	if c.Guide != "" {
+		fields["guide"] = c.Guide
 	}
 	if !c.Review.isZero() {
 		fields["review"] = map[string]any{

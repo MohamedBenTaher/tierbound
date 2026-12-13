@@ -29,6 +29,13 @@
         "severity": "major"
       }
     ],
+    "allowed": [
+      {
+        "path": "scripts/release.sh",
+        "line": 4,
+        "note": "`sed -i \"\"` passes an empty backup suffix as a separate argument, which only BSD sed accepts; GNU sed (Linux CI) fails. A real portability defect."
+      }
+    ],
     "verdict": "COMMENT"
   }
 }
