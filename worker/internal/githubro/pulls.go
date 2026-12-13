@@ -14,6 +14,14 @@ import (
 // ErrNotFound is a 404 from GitHub (a rule file absent at the base sha).
 var ErrNotFound = errors.New("githubro: not found")
 
+// ErrTooLarge is a response body over maxBody. The read used to stop at the
+// cap and hand back a truncated body, which then failed to decode (or, for a
+// raw file, was used as if it were whole).
+var ErrTooLarge = errors.New("githubro: response too large")
+
+// maxBody bounds one response read into memory.
+const maxBody = 8 << 20
+
 // maxFilePages bounds GET /pulls/{n}/files (100 per page; GitHub caps the
 // list at 3000 files).
 const maxFilePages = 30
@@ -57,7 +65,14 @@ func (c *Client) get(ctx context.Context, path, accept string) ([]byte, error) {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return nil, fmt.Errorf("githubro: GET %s: status %d: %s", path, resp.StatusCode, b)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	if err != nil {
+		return nil, fmt.Errorf("githubro: GET %s: read body: %w", path, err)
+	}
+	if len(b) > maxBody {
+		return nil, fmt.Errorf("%w: GET %s is over %d bytes", ErrTooLarge, path, maxBody)
+	}
+	return b, nil
 }
 
 // FetchPRFiles lists a pull request's changed files with their patches.

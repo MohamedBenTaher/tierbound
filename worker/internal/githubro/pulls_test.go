@@ -49,3 +49,25 @@ func TestFetchPRFilesPagesAndFetchFileAtRef(t *testing.T) {
 		t.Fatal("bad repo accepted")
 	}
 }
+
+// A body of exactly maxBody bytes is read whole; one byte more is refused
+// instead of being returned cut off.
+func TestGetRefusesBodyOverTheCap(t *testing.T) {
+	size := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(strings.Repeat("a", size)))
+	}))
+	defer srv.Close()
+	c := New("", srv.URL)
+	ctx := context.Background()
+
+	size = maxBody
+	text, err := c.FetchFile(ctx, "o/r", "big.txt", "abc")
+	if err != nil || len(text) != maxBody {
+		t.Fatalf("body at the cap: len %d, %v", len(text), err)
+	}
+	size = maxBody + 1
+	if _, err := c.FetchFile(ctx, "o/r", "big.txt", "abc"); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("body over the cap: %v, want ErrTooLarge", err)
+	}
+}
