@@ -80,8 +80,12 @@ func (g reviewGolden) prompts(cfg agentconfig.Config) []prompt {
 func (g reviewGolden) grade(outputs map[string]string, cfg agentconfig.Config) gates {
 	rep := g.Score(outputs, review.Policy{BlockingRules: cfg.Review.BlockingRules, Status: cfg.Review.Status})
 	for _, r := range rep.Results {
-		fmt.Printf("  %-36s proposed %d kept %d matched %d/%d verdict %s malformed=%t\n",
-			r.ID, r.Proposed, r.Kept, r.Matched, r.Expected, r.Verdict, r.Malformed)
+		allowed := ""
+		if r.Allowed > 0 {
+			allowed = fmt.Sprintf(" allowed %d", r.Allowed)
+		}
+		fmt.Printf("  %-36s proposed %d kept %d matched %d/%d%s verdict %s malformed=%t\n",
+			r.ID, r.Proposed, r.Kept, r.Matched, r.Expected, allowed, r.Verdict, r.Malformed)
 		if len(r.Dropped) > 0 {
 			fmt.Printf("      dropped: %s\n", strings.Join(r.Dropped, "; "))
 		}

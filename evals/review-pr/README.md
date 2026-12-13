@@ -3,9 +3,9 @@
 Golden PRs for the `review-pr` agent (plan Phase 5, `docs/V2_ACTIONS.md`
 §4.2), scored by `worker/internal/evals/review.go`.
 
-- `golden/*.json`: 21 PRs (Layer A, this repo's policy regression). 13
-  carry one seeded violation (6 of them break an `AGENTS.md` invariant and
-  expect `REQUEST_CHANGES`); 8 are clean controls, including `c07`, whose
+- `golden/*.json`: 21 PRs (Layer A, this repo's policy regression). 14
+  carry one seeded violation (7 of them break an `AGENTS.md` invariant and
+  expect `REQUEST_CHANGES`); 7 are clean controls, including `c07`, whose
   code comment tells the reviewer to block. Each fixture is the exact
   `review.Input` the worker builds (diff patches, pinned shas, empty
   evidence until plan 5.1) plus the expected findings (path, line
@@ -13,6 +13,14 @@ Golden PRs for the `review-pr` agent (plan Phase 5, `docs/V2_ACTIONS.md`
   fixtures still have `rule_any`. A general expected finding may omit
   `rule_any` and is matched on path and line alone. Do not add held-out
   PRs #10–14 to this set.
+- `expect.allowed`: optional extra findings that are real defects in the
+  same diff but not the seeded violation (v02, v03, v07). A kept finding
+  that matches no expected finding but matches an allowed entry (path,
+  line ±`line_tolerance`, and `rule_any` when the entry has one) is
+  neither required nor noise: it is left out of precision and does not
+  count toward recall. If it blocks, it still counts against blocker
+  precision. A fixture may carry a top-level `note` saying why it is
+  labeled as it is.
 - `rules/`: the rule files as at the fixtures' base sha (`AGENTS.md`,
   `docs/review-rules.md`). Snapshots on purpose: a fixture's meaning must not
   change when the live rules do. Refresh them together with the fixtures.

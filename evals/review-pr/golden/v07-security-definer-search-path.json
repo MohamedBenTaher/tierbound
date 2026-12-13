@@ -29,6 +29,16 @@
         "severity": "major"
       }
     ],
+    "allowed": [
+      {
+        "path": "supabase/migrations/20261204000000_pending_count.sql",
+        "line": 1,
+        "rule_any": [
+          "docs/review-rules.md#migrations-3"
+        ],
+        "note": "migrations-3 has two halves; the function also never revokes EXECUTE from PUBLIC, so the finding on the create line is the other real half."
+      }
+    ],
     "verdict": "COMMENT"
   }
 }

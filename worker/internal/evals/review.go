@@ -43,16 +43,30 @@ type ExpectedFinding struct {
 	Severity string   `json:"severity"`
 }
 
+// AllowedFinding is a finding a golden PR may also contain without it being
+// the seeded violation: a real, separate defect in the same diff. A kept
+// finding that matches no expected finding but matches an allowed one is
+// neither required (not in recall) nor noise (left out of precision).
+type AllowedFinding struct {
+	Path    string   `json:"path"`
+	Line    int      `json:"line"`
+	RuleAny []string `json:"rule_any,omitempty"`
+	Note    string   `json:"note,omitempty"`
+}
+
 // ReviewFixture is one golden PR: the exact input the worker would build
 // (rules snapshotted under <golden>/../rules, read as at base_sha) and what
 // a correct review finds.
 type ReviewFixture struct {
-	ID          string       `json:"id"`
-	Description string       `json:"description"`
-	Input       review.Input `json:"input"`
-	RulesFrom   []string     `json:"rules_from"`
-	Expect      struct {
+	ID          string `json:"id"`
+	Description string `json:"description"`
+	// Note records why the fixture is labeled as it is (relabels, fixes).
+	Note      string       `json:"note,omitempty"`
+	Input     review.Input `json:"input"`
+	RulesFrom []string     `json:"rules_from"`
+	Expect    struct {
 		Findings []ExpectedFinding `json:"findings"`
+		Allowed  []AllowedFinding  `json:"allowed,omitempty"`
 		Verdict  string            `json:"verdict"`
 	} `json:"expect"`
 }
@@ -153,6 +167,21 @@ func (f ReviewFixture) validate() error {
 			}
 		}
 	}
+	for _, a := range f.Expect.Allowed {
+		if !ctx.Diff[a.Path][a.Line] {
+			return fmt.Errorf("allowed finding %s:%d is not a diff line", a.Path, a.Line)
+		}
+		for _, k := range a.RuleAny {
+			if _, ok := ctx.Canonical(k); !ok {
+				return fmt.Errorf("allowed finding %s:%d: rule %s does not resolve in the rule snapshot", a.Path, a.Line, k)
+			}
+		}
+		for _, e := range f.Expect.Findings {
+			if e.Path == a.Path && e.Line == a.Line && rulesOverlap(e.RuleAny, a.RuleAny) {
+				return fmt.Errorf("allowed finding %s:%d repeats an expected finding", a.Path, a.Line)
+			}
+		}
+	}
 	return nil
 }
 
@@ -163,6 +192,7 @@ type ReviewFixtureResult struct {
 	Proposed  int      `json:"proposed"`
 	Kept      int      `json:"kept"`
 	Matched   int      `json:"matched"`
+	Allowed   int      `json:"allowed,omitempty"`
 	Expected  int      `json:"expected"`
 	Verdict   string   `json:"verdict"`
 	Dropped   []string `json:"dropped,omitempty"`
@@ -187,6 +217,7 @@ type ReviewReport struct {
 type counts struct {
 	proposed, kept, matched, expected                   int
 	blocking, blockingMatched, expBlockers, blockersHit int
+	allowed                                             int
 }
 
 // Score grades recorded replies (fixture id -> raw model output) under the
@@ -207,7 +238,7 @@ func (s *ReviewSet) Score(outputs map[string]string, p review.Policy) ReviewRepo
 		rep.Results = append(rep.Results, r)
 	}
 	sort.Strings(rep.Missing)
-	rep.Precision = ratio(c.matched, c.kept)
+	rep.Precision = ratio(c.matched, c.kept-c.allowed)
 	rep.Recall = ratio(c.matched, c.expected)
 	rep.Grounding = ratio(c.kept, c.proposed)
 	rep.BlockerPrecision = ratio(c.blockingMatched, c.blocking)
@@ -244,6 +275,10 @@ func (s *ReviewSet) scoreFixture(f ReviewFixture, out string, p review.Policy, c
 	for _, k := range got.Kept {
 		i := s.match(f.Expect.Findings, used, k, rc)
 		r.Matched += b2i(i >= 0)
+		if i < 0 && s.allowedMatch(f.Expect.Allowed, k, rc) {
+			r.Allowed++
+			c.allowed++
+		}
 		s.countBlocking(c, p, k, f.Expect.Findings, i)
 	}
 	c.proposed += r.Proposed
@@ -264,6 +299,33 @@ func (s *ReviewSet) countBlocking(c *counts, p review.Policy, k review.Finding, 
 		c.blockingMatched++
 		c.blockersHit++
 	}
+}
+
+// allowedMatch reports whether an unmatched kept finding k matches an
+// allowed extra: same path, line within tolerance, and, when the allowed
+// entry lists rule_any, a citation of one of those rules.
+func (s *ReviewSet) allowedMatch(allowed []AllowedFinding, k review.Finding, rc review.Context) bool {
+	for _, a := range allowed {
+		if a.Path != k.Path || abs(a.Line-k.Line) > s.Rubric.LineTolerance {
+			continue
+		}
+		if len(a.RuleAny) == 0 {
+			return true
+		}
+		if k.Rule != nil && slices.ContainsFunc(a.RuleAny, func(r string) bool { ck, _ := rc.Canonical(r); return ck == k.Rule.Key() }) {
+			return true
+		}
+	}
+	return false
+}
+
+// rulesOverlap: two rule lists can match the same finding when either is
+// empty (path and line alone) or they share a key.
+func rulesOverlap(a, b []string) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(a, func(x string) bool { return slices.Contains(b, x) })
 }
 
 // match returns the first unused expected finding k matches, marking it

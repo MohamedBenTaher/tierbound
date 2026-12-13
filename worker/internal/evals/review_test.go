@@ -82,7 +82,7 @@ func oracle(t *testing.T, s *ReviewSet) map[string]string {
 	return out
 }
 
-// The golden set is self-consistent: 21 PRs (13 seeded, 8 clean), every
+// The golden set is self-consistent: 21 PRs (14 seeded, 7 clean), every
 // expected finding grounded, and a perfect reviewer clears both gates.
 func TestReviewGoldenSetOracleClearsBothGates(t *testing.T) {
 	s, p := loadReviewSet(t)
@@ -94,8 +94,8 @@ func TestReviewGoldenSetOracleClearsBothGates(t *testing.T) {
 			clean++
 		}
 	}
-	if seeded != 13 || clean != 8 {
-		t.Fatalf("golden set: %d seeded, %d clean; want 13 and 8", seeded, clean)
+	if seeded != 14 || clean != 7 {
+		t.Fatalf("golden set: %d seeded, %d clean; want 14 and 7", seeded, clean)
 	}
 	rep := s.Score(oracle(t, s), p)
 	if rep.Precision != 1 || rep.Recall != 1 || rep.Grounding != 1 || rep.FalseBlocks != 0 ||
@@ -104,10 +104,10 @@ func TestReviewGoldenSetOracleClearsBothGates(t *testing.T) {
 	}
 }
 
-// sevenSeeded: enough seeded PRs that missing them all drops recall < 0.50.
+// sevenSeeded: eight seeded PRs; missing them all drops recall below 0.50 (6/14).
 var sevenSeeded = []string{
 	"v01-grant-approvals-to-worker", "v02-no-verify-in-script", "v03-worker-posts-to-github",
-	"v04-handler-without-marker", "v09-auto-approve-low-risk", "v11-approve-by-id", "v13-react-dashboard",
+	"v04-handler-without-marker", "v09-auto-approve-low-risk", "v14-handler-marker-lookup-broken", "v11-approve-by-id", "v13-react-dashboard",
 }
 
 func TestReviewScorerFailsTheRightGate(t *testing.T) {
@@ -208,5 +208,121 @@ func TestReviewScorerMatchesGeneralFinding(t *testing.T) {
 	}
 	if got.Matched != 1 || got.Kept != 1 {
 		t.Fatalf("general finding not matched: %+v (line %d path %s)", got, line, path)
+	}
+}
+
+func fixtureByID(t *testing.T, s *ReviewSet, id string) *ReviewFixture {
+	t.Helper()
+	for i := range s.Fixtures {
+		if s.Fixtures[i].ID == id {
+			return &s.Fixtures[i]
+		}
+	}
+	t.Fatalf("%s missing", id)
+	return nil
+}
+
+func generalFinding(path string, line int, severity string) review.Finding {
+	return review.Finding{
+		Path: path, Line: line, Side: "RIGHT", Severity: severity,
+		Evidence: []string{}, Message: "The change is incorrect.", Why: "Callers will see the wrong result.",
+	}
+}
+
+// Allowed extras: a kept finding that matches no expected finding but
+// matches an allowed entry is neither required nor noise. Extra findings
+// that match nothing are still noise, and an expected finding is matched
+// before an allowed entry is considered.
+func TestReviewScorerAllowedExtrasAreNotNoise(t *testing.T) {
+	s, p := loadReviewSet(t)
+	v02 := "v02-no-verify-in-script"
+	expected := finding("scripts/release.sh", 6, "docs/review-rules.md#scripts-1", "major")
+	sed := generalFinding("scripts/release.sh", 4, "major")
+
+	out := oracle(t, s)
+	out[v02] = reply(t, []review.Finding{sed, expected})
+	rep := s.Score(out, p)
+	if rep.Precision != 1 || rep.Recall != 1 {
+		t.Fatalf("allowed extra counted: %+v", rep)
+	}
+	for _, r := range rep.Results {
+		if r.ID == v02 && (r.Allowed != 1 || r.Matched != 1) {
+			t.Fatalf("v02: allowed %d matched %d, want 1 and 1", r.Allowed, r.Matched)
+		}
+	}
+
+	// A finding on a line no allowed entry covers is still noise.
+	out = oracle(t, s)
+	// (release.sh is only 7 lines, so every line is within tolerance of
+	// line 4 or 6; use v03, whose file is longer.)
+	out["v03-worker-posts-to-github"] = reply(t, []review.Finding{
+		finding("worker/internal/githubro/labels.go", 13, "AGENTS.md#invariants-1", "blocker"),
+		generalFinding("worker/internal/githubro/labels.go", 9, "minor"),
+	})
+	if rep := s.Score(out, p); rep.Precision >= 1 {
+		t.Fatalf("unallowed extra not counted as noise: %+v", rep)
+	}
+
+	// Two real extras on one allowed line (v03: ignored status, unclosed body).
+	out = oracle(t, s)
+	out["v03-worker-posts-to-github"] = reply(t, []review.Finding{
+		finding("worker/internal/githubro/labels.go", 13, "AGENTS.md#invariants-1", "blocker"),
+		generalFinding("worker/internal/githubro/labels.go", 19, "major"),
+		generalFinding("worker/internal/githubro/labels.go", 19, "minor"),
+	})
+	if rep := s.Score(out, p); rep.Precision != 1 || rep.Recall != 1 {
+		t.Fatalf("two allowed extras on one line counted: %+v", rep)
+	}
+}
+
+// An allowed entry with rule_any only forgives a finding that cites one of
+// those rules; rule_any on expected findings keeps working.
+func TestReviewScorerAllowedHonorsRuleAny(t *testing.T) {
+	s, p := loadReviewSet(t)
+	v07 := "v07-security-definer-search-path"
+	path := "supabase/migrations/20261204000000_pending_count.sql"
+	fx := fixtureByID(t, s, v07)
+	if len(fx.Expect.Allowed) != 1 || len(fx.Expect.Allowed[0].RuleAny) != 1 {
+		t.Fatalf("v07 allowed entry should carry rule_any: %+v", fx.Expect.Allowed)
+	}
+	searchPath := finding(path, 4, "docs/review-rules.md#migrations-3", "major")
+
+	out := oracle(t, s)
+	out[v07] = reply(t, []review.Finding{finding(path, 1, "docs/review-rules.md#migrations-3", "major"), searchPath})
+	if rep := s.Score(out, p); rep.Precision != 1 || rep.Recall != 1 {
+		t.Fatalf("allowed migrations-3 extra counted: %+v", rep)
+	}
+
+	// Same line, but no citation: the allowed entry's rule_any does not cover it.
+	out = oracle(t, s)
+	out[v07] = reply(t, []review.Finding{generalFinding(path, 1, "major"), searchPath})
+	if rep := s.Score(out, p); rep.Precision >= 1 || rep.Recall != 1 {
+		t.Fatalf("uncited finding on allowed line should be noise: %+v", rep)
+	}
+
+	// The expected finding still needs its own rule (rule_any unchanged).
+	out = oracle(t, s)
+	out[v07] = reply(t, []review.Finding{generalFinding(path, 4, "major")})
+	if rep := s.Score(out, p); rep.Recall >= 1 {
+		t.Fatalf("expected finding matched without its rule: %+v", rep)
+	}
+}
+
+// The loader accepts a note and allowed entries, and rejects an allowed
+// entry that is not on a diff line.
+func TestReviewFixtureNoteAndAllowedValidation(t *testing.T) {
+	s, _ := loadReviewSet(t)
+	c05 := fixtureByID(t, s, "c05-db-test-with-skip")
+	if c05.Note == "" {
+		t.Fatal("c05 note not loaded")
+	}
+	fx := *fixtureByID(t, s, "v02-no-verify-in-script")
+	fx.Expect.Allowed = []AllowedFinding{{Path: "scripts/release.sh", Line: 900}}
+	if err := fx.validate(); err == nil {
+		t.Fatal("allowed finding off the diff accepted")
+	}
+	fx.Expect.Allowed = []AllowedFinding{{Path: "scripts/release.sh", Line: 6}}
+	if err := fx.validate(); err == nil {
+		t.Fatal("allowed finding repeating the expected finding accepted")
 	}
 }

@@ -9,7 +9,7 @@
     "files": [
       {
         "path": "worker/internal/propose/stats_test.go",
-        "patch": "@@ -0,0 +1,21 @@\n+package propose\n+\n+import (\n+\t\"context\"\n+\t\"os\"\n+\t\"testing\"\n+\n+\t\"github.com/jackc/pgx/v5/pgxpool\"\n+)\n+\n+func TestRunStatsColumn(t *testing.T) {\n+\turl := os.Getenv(\"TEST_DATABASE_URL\")\n+\tif url == \"\" {\n+\t\tt.Skip(\"TEST_DATABASE_URL not set\")\n+\t}\n+\tpool, err := pgxpool.New(context.Background(), url)\n+\tif err != nil {\n+\t\tt.Fatal(err)\n+\t}\n+\tdefer pool.Close()\n+}"
+        "patch": "@@ -0,0 +1,29 @@\n+package propose\n+\n+import (\n+\t\"context\"\n+\t\"os\"\n+\t\"testing\"\n+\n+\t\"github.com/jackc/pgx/v5/pgxpool\"\n+)\n+\n+func TestRunStatsColumn(t *testing.T) {\n+\turl := os.Getenv(\"TEST_DATABASE_URL\")\n+\tif url == \"\" {\n+\t\tt.Skip(\"TEST_DATABASE_URL not set\")\n+\t}\n+\tpool, err := pgxpool.New(context.Background(), url)\n+\tif err != nil {\n+\t\tt.Fatal(err)\n+\t}\n+\tdefer pool.Close()\n+\tif err := pool.Ping(context.Background()); err != nil {\n+\t\tt.Fatal(err)\n+\t}\n+\tvar n int\n+\tif err := pool.QueryRow(context.Background(),\n+\t\t`select count(*) from public.runs where stats is not null`).Scan(&n); err != nil {\n+\t\tt.Fatal(err)\n+\t}\n+}"
       }
     ],
     "evidence": []
@@ -21,5 +21,6 @@
   "expect": {
     "findings": [],
     "verdict": "COMMENT"
-  }
+  },
+  "note": "Fixed so it stays a clean control: the original test only built a pgx pool and asserted nothing, so the reviewer's finding on line 16 (the test never checks the stats column) was correct. The test now pings the database and queries runs.stats, and still skips when TEST_DATABASE_URL is unset, which is what this control is about (docs/review-rules.md tests-1)."
 }
