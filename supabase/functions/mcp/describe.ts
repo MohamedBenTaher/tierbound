@@ -130,7 +130,12 @@ function viewOf(kind: string): KindView {
 
 function relativeAge(createdAt: string, now: Date): string {
   const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(createdAt)) / 60000));
-  const steps: [number, number, string][] = [[60 * 24, 60 * 24, "day"], [60, 60, "hour"], [1, 1, "minute"]];
+  const steps: [number, number, string][] = [
+    [60 * 24 * 7, 60 * 24 * 7, "week"],
+    [60 * 24, 60 * 24, "day"],
+    [60, 60, "hour"],
+    [1, 1, "minute"],
+  ];
   const step = steps.find(([min]) => minutes >= min);
   return step ? `${plural(Math.floor(minutes / step[1]), step[2])} ago` : "just now";
 }
