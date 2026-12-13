@@ -105,3 +105,26 @@ func TestOpenAIEmptyContentNamesFinishReason(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// LLM_TIMEOUT_SECONDS only applies when it is a positive whole number; any
+// other value leaves the provider default in place.
+func TestOpenAITimeoutKeepsDefaultUnlessSet(t *testing.T) {
+	for _, v := range []string{"", "  ", "abc", "0", "-5", "1.5"} {
+		vars := env(map[string]string{"OPENAI_API_KEY": "k", "LLM_TIMEOUT_SECONDS": v})
+		c, err := ForProvider("openai", "m", vars, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.(*Client).http.Timeout; got != openAITimeout {
+			t.Fatalf("LLM_TIMEOUT_SECONDS=%q: timeout %v, want the default %v", v, got, openAITimeout)
+		}
+	}
+	vars := env(map[string]string{"OPENAI_API_KEY": "k", "LLM_TIMEOUT_SECONDS": "90"})
+	c, err := ForProvider("openai", "m", vars, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.(*Client).http.Timeout <= 0 {
+		t.Fatal("a positive LLM_TIMEOUT_SECONDS gave no timeout")
+	}
+}

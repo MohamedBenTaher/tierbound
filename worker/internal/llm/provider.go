@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -26,6 +27,9 @@ type Options struct {
 	// JSON: the agent's reply must be one strict JSON object (issue and
 	// review agents). Providers with a JSON mode turn it on.
 	JSON bool
+	// Timeout overrides the provider's request timeout; zero keeps its
+	// default.
+	Timeout time.Duration
 }
 
 type providerSpec struct {
@@ -45,9 +49,26 @@ const (
 	openAITimeout             = 240 * time.Second
 )
 
+// timeoutEnv sets the OpenAI request timeout in whole seconds: reviews of a
+// very large diff can outlast the default. Unset, empty, non-numeric or
+// non-positive values keep the default.
+const timeoutEnv = "LLM_TIMEOUT_SECONDS"
+
+func timeoutFromEnv(getenv func(string) string) time.Duration {
+	n, err := strconv.Atoi(strings.TrimSpace(getenv(timeoutEnv)))
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return time.Duration(n)
+}
+
 func openAIClient(k, m, u string, o Options) Completer {
 	c := New(k, m, u)
-	c.http = &http.Client{Timeout: openAITimeout}
+	timeout := openAITimeout
+	if o.Timeout > 0 {
+		timeout = o.Timeout
+	}
+	c.http = &http.Client{Timeout: timeout}
 	c.jsonObject = o.JSON
 	c.maxCompletionTokens = openAIMaxCompletionTokens
 	return c
@@ -94,6 +115,9 @@ func ForProvider(provider, model string, getenv func(string) string, o Options) 
 	url := getenv(spec.urlEnv)
 	if url == "" {
 		url = spec.defaultURL
+	}
+	if o.Timeout == 0 {
+		o.Timeout = timeoutFromEnv(getenv)
 	}
 	return spec.build(key, model, strings.TrimRight(url, "/"), o), nil
 }
