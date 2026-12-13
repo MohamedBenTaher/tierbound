@@ -150,3 +150,33 @@ The thresholds are unchanged. Labels changed only where the input was wrong
 **2026-11-16, second recording (gpt-6.1-sol, config `53af9650`), PASSED:**
 every metric 1.000, with 0 false, missed or malformed. Committed, and in
 `ALL_CONFIGS`. Block stays off pending a held-out set (above).
+
+**2026-12-13, Layer A recording for `bcc0e5ec` (gpt-6.1-sol), FAILED, then labels fixed:**
+precision 0.619, recall 1.000, grounding 1.000, 3 false blocks (c03, c06,
+v08). The recording is not committed. Changes after it:
+
+- `AGENTS.md` invariant 1 said the worker may "insert into `runs` and
+  `proposed_actions`, nothing else". That is narrower than its grants: it
+  also updates its `runs` rows and works its pgmq queues and archives. The
+  invariant now states the real boundary, and `rules/AGENTS.md` has the
+  same text, because fixtures read their rules from the snapshot. The
+  recorded c03, v01 and v08 replies quote the old sentence, so those
+  citations no longer ground: they are stripped and the blockers become
+  major. Anchor ids are unchanged.
+- c05 was a clean control whose test only built a pgx pool and asserted
+  nothing, so the reviewer's finding was right. The test now pings the
+  database and queries `runs.stats`, and still skips without
+  `TEST_DATABASE_URL`.
+- c06 was labeled clean, but its replacement `findExisting` is declared
+  `(gh, t, _p, marker, since)` while the effector calls
+  `findExisting(gh, marker, since)`. The lookup cannot find an earlier
+  issue, so a retry can post twice. It is now
+  `v14-handler-marker-lookup-broken`, a blocker citing
+  `AGENTS.md#invariants-3`.
+- v02, v03 and v07 list real extra findings under `expect.allowed`.
+- c03 and v08 are unchanged; they guard against false blocks.
+
+`config_hash` is still `bcc0e5ec…`: neither `AGENTS.md` nor the fixtures
+are hashed. Replaying the old recording against the new labels fails both
+gates, mostly because v14 is missing from it (the reply is stored under
+`c06-handler-with-marker`). It needs a new recording.
