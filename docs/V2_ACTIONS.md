@@ -404,4 +404,3 @@ This section is a tracked change, not a rewrite of §4.2. The running agent is s
 - PRs #10–13 must not be merged. They may be a one-shot smoke of the first general prompt only if that prompt is not then tuned on them. The official Layer B bar should be a later held-out set that includes more than this stack.
 
 No code, recording, deploy, or promotion is included with this documentation change.
-

@@ -239,4 +239,3 @@ The proposal is to make `review-pr` a **general PR reviewer**: findings are just
 The eval story also changes. The current 21-fixture golden set and its 1.000 recording remain a policy-regression suite for *this* repo, not the product quality bar. The real bar is held-out PRs with known bugs, clean controls, and a noise budget, and that set must not be Go-only. A prompt change will produce a new `config_hash` and needs a new recording and a comment-only promote before hosted behaviour changes.
 
 Full specification, the current enforcement map (`file:line`), the changes-across-the-app table, the migration plan (including open PRs #10–14), and open decisions: [GENERAL_REVIEW.md](GENERAL_REVIEW.md).
-
