@@ -5,9 +5,9 @@ import (
 	"strings"
 )
 
-// maxPatchChars bounds the diff sent to the model. Files past the budget
-// are left out of the message and out of the grounding diff, so a finding
-// on them is dropped rather than guessed.
+// maxPatchChars bounds the diff sent to the model. Past the budget a file is
+// cut at hunk boundaries or left out (see plan); what is not sent is also not
+// in the grounding diff, so a finding on it is dropped rather than guessed.
 const maxPatchChars = 60000
 
 // File is one changed file and its unified-diff patch.
@@ -45,18 +45,10 @@ type Input struct {
 	Guide    string     `json:"-"`
 }
 
-// reviewable returns the files inside the patch budget, in order.
-func (in Input) reviewable() []File {
-	var out []File
-	budget := maxPatchChars
-	for _, f := range in.Files {
-		if f.Patch == "" || len(f.Patch) > budget {
-			continue
-		}
-		budget -= len(f.Patch)
-		out = append(out, f)
-	}
-	return out
+// Coverage says how much of the diff the model is shown (see plan).
+func (in Input) Coverage() Coverage {
+	_, cov := in.plan()
+	return cov
 }
 
 // Message renders the input as the model's user message. It leads with the
@@ -73,8 +65,12 @@ func (in Input) Message() string {
 		b.WriteString("(none)\n")
 	}
 	b.WriteString("\n## Diff (comment only on RIGHT-side lines shown here)\n")
-	for _, f := range in.reviewable() {
+	sent, _ := in.plan()
+	for _, f := range sent {
 		fmt.Fprintf(&b, "\n=== %s ===\n%s\n", f.Path, f.Patch)
+		if f.Partial {
+			b.WriteString(partialMark + "\n")
+		}
 	}
 	b.WriteString("\n## Repo policy (optional; cite a rule only when one applies)\n")
 	if len(in.Rules) == 0 {
@@ -96,7 +92,8 @@ func (in Input) Message() string {
 // Context is the grounding context for this input.
 func (in Input) Context() Context {
 	c := Context{Diff: map[string]Lines{}, Rules: map[string]string{}, Evidence: map[string]bool{}}
-	for _, f := range in.reviewable() {
+	sent, _ := in.plan()
+	for _, f := range sent {
 		c.Diff[f.Path] = ParsePatch(f.Patch)
 	}
 	for _, r := range in.Rules {

@@ -66,7 +66,7 @@ func (p Policy) Blocks(f Finding) bool {
 // Payload builds the github_pr_review payload the approver sees and the
 // effector posts. findings rides along (hashed, shown in the preview) so
 // the approver sees the defect behind every comment.
-func Payload(kept []Finding, summary string, v Verdict) map[string]any {
+func Payload(kept []Finding, summary string, v Verdict, cov Coverage) map[string]any {
 	comments := make([]any, 0, len(kept))
 	findings := make([]any, 0, len(kept))
 	for _, f := range kept {
@@ -75,9 +75,9 @@ func Payload(kept []Finding, summary string, v Verdict) map[string]any {
 	}
 	return map[string]any{
 		"event":    v.Event,
-		"body":     reviewBody(summary, len(kept)),
+		"body":     reviewBody(summary, len(kept), cov),
 		"comments": comments,
-		"status":   status(v, len(kept)),
+		"status":   status(v, len(kept), cov),
 		"findings": findings,
 	}
 }
@@ -131,21 +131,39 @@ func plural(n int) string {
 	return fmt.Sprintf("%d findings", n)
 }
 
-func reviewBody(summary string, n int) string {
+// reviewBody leads with the verdict, then what was not reviewed, then the
+// model's summary. A review that saw less than half of the code never reads
+// as clean.
+func reviewBody(summary string, n int, cov Coverage) string {
 	head := "tierbound review: " + plural(n) + "."
-	if s := strings.TrimSpace(summary); s != "" {
-		return head + "\n\n" + s
+	if cov.Partial() {
+		head = "tierbound review: partial coverage, " + plural(n) + " in the part that was reviewed."
+		if n == 0 {
+			head = "tierbound review: partial coverage, no findings in the part that was reviewed. This is not a clean review."
+		}
 	}
-	return head
+	parts := []string{head}
+	if note := cov.Note(); note != "" {
+		parts = append(parts, note)
+	}
+	if s := strings.TrimSpace(summary); s != "" {
+		parts = append(parts, s)
+	}
+	return strings.Join(parts, "\n\n")
 }
 
-func status(v Verdict, n int) any {
+// status describes the advisory commit status. The effector accepts only
+// success or failure, so partial coverage is said in the description.
+func status(v Verdict, n int, cov Coverage) any {
 	if v.State == "" {
 		return nil
 	}
 	desc := plural(n) + ", advisory"
 	if v.State == "failure" {
 		desc = plural(n) + ", blocking invariant cited"
+	}
+	if cov.Partial() {
+		desc = fmt.Sprintf("partial coverage (%d of %d files), %s", cov.Reviewed(), cov.Total, desc)
 	}
 	return map[string]any{"state": v.State, "context": StatusContext, "description": desc}
 }

@@ -3,6 +3,7 @@ package propose
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -94,6 +95,8 @@ type reviewRow struct {
 	Hash, SQL string
 	Stats     map[string]any
 	Subject   string
+	Body      string
+	Desc      string
 }
 
 func lastReview(t *testing.T, d Deps, agentID, head string) reviewRow {
@@ -102,10 +105,11 @@ func lastReview(t *testing.T, d Deps, agentID, head string) reviewRow {
 	var stats []byte
 	if err := d.Pool.QueryRow(context.Background(), `
 		select pa.payload->>'event', jsonb_array_length(pa.payload->'comments'), coalesce(pa.payload#>>'{status,state}', ''),
-			pa.payload_hash, public.tierbound_action_hash(pa.kind, pa.target, pa.payload), r.stats, coalesce(r.subject::text, '')
+			pa.payload_hash, public.tierbound_action_hash(pa.kind, pa.target, pa.payload), r.stats, coalesce(r.subject::text, ''),
+			pa.payload->>'body', coalesce(pa.payload#>>'{status,description}', '')
 		from public.proposed_actions pa join public.runs r on r.id = pa.run_id
 		where r.agent_id = $1::uuid and pa.kind = 'github_pr_review' and pa.target->>'head_sha' = $2`,
-		agentID, head).Scan(&r.Event, &r.Comments, &r.State, &r.Hash, &r.SQL, &stats, &r.Subject); err != nil {
+		agentID, head).Scan(&r.Event, &r.Comments, &r.State, &r.Hash, &r.SQL, &stats, &r.Subject, &r.Body, &r.Desc); err != nil {
 		t.Fatal(err)
 	}
 	_ = json.Unmarshal(stats, &r.Stats)
@@ -176,6 +180,54 @@ func TestReviewBlocksOnlyWithCapability(t *testing.T) {
 	sendReview(t, deps, testHead)
 	if r := lastReview(t, deps, agentID, testHead); r.Event != "REQUEST_CHANGES" || r.State != "failure" {
 		t.Fatalf("with capability: %+v, want REQUEST_CHANGES/failure", r)
+	}
+}
+
+// patchOfLines is a new-file patch of n added lines (about 21 characters each).
+func patchOfLines(n int) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "@@ -0,0 +1,%d @@", n)
+	for i := 1; i <= n; i++ {
+		fmt.Fprintf(&b, "\n+line %-13d", i)
+	}
+	return b.String()
+}
+
+// A diff far over the budget: the code is ranked ahead of the docs, what was
+// not sent is counted in runs.stats, and a review that saw under half of the
+// code says so instead of posting a clean "0 findings".
+func TestReviewSaysWhenCoverageIsPartial(t *testing.T) {
+	deps, agentID, cleanup := setup(t, true)
+	defer cleanup()
+	defer cleanReviewQueue(deps)
+	reviewAgent(t, &deps, agentID)
+	files := []githubro.PRFile{{Path: "docs/NOTES.md", Patch: patchOfLines(500)}}
+	for _, name := range []string{"a", "b", "c", "d", "e"} {
+		files = append(files, githubro.PRFile{Path: "src/" + name + ".go", Patch: patchOfLines(1500)})
+	}
+	deps.PRs = fakePRs{files: files, rules: map[string]string{"AGENTS.md": testAgents}, refs: &[]string{}}
+	deps.Drafter = fakeDrafter{body: `{"summary":"Nothing wrong in the code shown.","findings":[]}`}
+
+	sendReview(t, deps, testHead)
+	r := lastReview(t, deps, agentID, testHead)
+	if r.Event != "COMMENT" || r.Hash != r.SQL {
+		t.Fatalf("review = %+v, want COMMENT with matching hashes", r)
+	}
+	for _, want := range []string{"partial coverage, no findings in the part that was reviewed. This is not a clean review.", "files not reviewed", "src/e.go", "Nothing wrong in the code shown."} {
+		if !strings.Contains(r.Body, want) {
+			t.Fatalf("body missing %q:\n%s", want, r.Body)
+		}
+	}
+	if !strings.HasPrefix(r.Desc, "partial coverage (") {
+		t.Fatalf("status description = %q", r.Desc)
+	}
+	if r.Stats["coverage_partial"] != true || r.Stats["files_total"] != float64(6) || r.Stats["files_skipped"].(float64) < 1 ||
+		r.Stats["files_truncated"].(float64) < 1 || r.Stats["chars_skipped"].(float64) <= 0 {
+		t.Fatalf("runs.stats = %v", r.Stats)
+	}
+	skipped, _ := r.Stats["skipped_paths"].([]any)
+	if len(skipped) != int(r.Stats["files_skipped"].(float64)) {
+		t.Fatalf("skipped_paths = %v, files_skipped = %v", skipped, r.Stats["files_skipped"])
 	}
 }
 
