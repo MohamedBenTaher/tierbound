@@ -43,14 +43,15 @@ func proposeReview(ctx context.Context, d Deps, msg pgmq.Message, job Job, agent
 		return proposal{}, err
 	}
 	rc := in.Context()
+	cov := in.Coverage()
 	got := review.Ground(out, rc)
 	policy := review.Policy{BlockingRules: d.Config.Review.BlockingRules, Status: d.Config.Review.Status}.Resolve(rc)
 	verdict := review.Decide(got.Kept, policy, canBlock)
 	return proposal{
 		kind:    KindGitHubPRReview,
 		target:  map[string]any{"repo": job.Repo, "pr_number": job.PRNumber, "head_sha": job.HeadSha},
-		payload: review.Payload(got.Kept, out.Summary, verdict),
-		stats:   reviewStats(len(out.Findings), got),
+		payload: review.Payload(got.Kept, out.Summary, verdict, cov),
+		stats:   reviewStats(len(out.Findings), got, cov),
 		subject: runSubject(job.PRNumber, job.Title),
 		note:    fmt.Sprintf(" (%d findings kept, %d ungrounded dropped, %s)", len(got.Kept), len(got.Dropped), verdict.Event),
 	}, nil
@@ -92,7 +93,18 @@ func canBlock(ctx context.Context, d Deps, agentID string) (bool, error) {
 	return ok, nil
 }
 
-func reviewStats(proposed int, o review.Outcome) map[string]any {
+// maxStatPaths bounds the paths listed in run stats.
+const maxStatPaths = 50
+
+func paths(p []string) []any {
+	out := make([]any, 0, min(len(p), maxStatPaths))
+	for _, s := range p[:min(len(p), maxStatPaths)] {
+		out = append(out, s)
+	}
+	return out
+}
+
+func reviewStats(proposed int, o review.Outcome, cov review.Coverage) map[string]any {
 	reasons := make([]any, 0, len(o.Dropped))
 	byCode := map[string]int{}
 	for _, dr := range o.Dropped {
@@ -108,6 +120,17 @@ func reviewStats(proposed int, o review.Outcome) map[string]any {
 		"bad_policy_citation_stripped":   o.PolicyStripped,
 		"bad_evidence_citation_stripped": o.EvidenceStripped,
 		"blocker_downgraded":             o.BlockerDowngraded,
+		"files_total":                    cov.Total,
+		"files_whole":                    cov.Whole,
+		"files_truncated":                len(cov.Truncated),
+		"files_skipped":                  len(cov.Skipped),
+		"files_without_patch":            cov.NoPatch,
+		"chars_total":                    cov.CharsTotal,
+		"chars_sent":                     cov.CharsSent,
+		"chars_skipped":                  cov.CharsSkipped(),
+		"coverage_partial":               cov.Partial(),
+		"skipped_paths":                  paths(cov.Skipped),
+		"truncated_paths":                paths(cov.Truncated),
 	}
 	for code, n := range byCode {
 		stats[code] = n

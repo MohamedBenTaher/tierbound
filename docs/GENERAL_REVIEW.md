@@ -200,7 +200,22 @@ does not define it.
 
 ### 4.1 Inputs
 
-- **Required:** the PR diff (and the same patch budget as today).
+- **Required:** the PR diff, within a 60,000-character patch budget.
+  A diff over the budget is ranked by path and extension only (source
+  first, then tests, then config, then docs, fixtures, generated,
+  lockfile and vendored files; the order inside a tier is kept). Within
+  a tier the files that fit are sent whole; the rest are cut at hunk
+  boundaries (a single oversized hunk keeps its leading lines) or, if
+  not even that fits, skipped. Grounding allows only the RIGHT-side
+  lines that were sent. `runs.stats` records `files_total`,
+  `files_whole`, `files_truncated`, `files_skipped`,
+  `files_without_patch`, `chars_total`, `chars_sent`, `chars_skipped`,
+  `coverage_partial` and the skipped and truncated paths. The review
+  body says how many files were reviewed in full, in part and not at
+  all; when more than half of the code (everything but docs, fixtures,
+  generated and vendored files) was not sent it leads with "partial
+  coverage" and the status description says so, never a clean
+  "0 findings". A diff within the budget is sent exactly as before.
 - **Optional:** repo policy files at `base_sha`. The names
   `AGENTS.md` and `docs/review-rules.md` are this repo's
   convention. A repo with no policy files, or with different

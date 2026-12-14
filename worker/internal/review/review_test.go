@@ -176,7 +176,7 @@ func TestParseOutputStrict(t *testing.T) {
 
 func TestPayloadShape(t *testing.T) {
 	v := Decide([]Finding{good()}, Policy{Status: true}, false)
-	p := Payload([]Finding{good()}, "One risk.", v)
+	p := Payload([]Finding{good()}, "One risk.", v, Coverage{})
 	c := p["comments"].([]any)[0].(map[string]any)
 	body := c["body"].(string)
 	f := p["findings"].([]any)[0].(map[string]any)
@@ -192,7 +192,7 @@ func TestPayloadShape(t *testing.T) {
 	general := good()
 	general.Rule = nil
 	general.Severity = "major"
-	p = Payload([]Finding{general}, "", Decide([]Finding{general}, Policy{Status: true}, false))
+	p = Payload([]Finding{general}, "", Decide([]Finding{general}, Policy{Status: true}, false), Coverage{})
 	body = p["comments"].([]any)[0].(map[string]any)["body"].(string)
 	f = p["findings"].([]any)[0].(map[string]any)
 	if strings.Contains(body, "Policy:") || f["rule"] != nil || f["kind"] != "general" {
