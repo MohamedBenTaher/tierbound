@@ -53,7 +53,8 @@ func (in Input) Coverage() Coverage {
 
 // Message renders the input as the model's user message. It leads with the
 // review guide and the diff; repo policy and evidence come after, as
-// optional layers.
+// optional layers. The policy header says a matching rule is not itself a
+// finding: the change still needs the consequence that rule exists to prevent.
 func (in Input) Message() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Repository: %s\nPull request: #%d (head %s, base %s)\n\n", in.Repo, in.PR, in.HeadSha, in.BaseSha)
@@ -72,7 +73,7 @@ func (in Input) Message() string {
 			b.WriteString(partialMark + "\n")
 		}
 	}
-	b.WriteString("\n## Repo policy (optional; cite a rule only when one applies)\n")
+	b.WriteString("\n## Repo policy (optional overlay; a matching rule is not a finding unless this change has the consequence the rule exists to prevent)\n")
 	if len(in.Rules) == 0 {
 		b.WriteString("(none)\n")
 	}

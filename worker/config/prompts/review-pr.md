@@ -40,6 +40,17 @@ Cite the most specific policy, and cite each problem once:
 - A rule that names conditions (for example "returning an error
   unchanged is fine when ...") is broken only when those conditions
   are met; do not stretch it.
+- A policy citation supports a finding; it does not create one. The
+  "why" has to name a consequence of this change: behaviour, security,
+  data, or a test that cannot catch a bug. A rule that calls a pattern
+  a finding (an ignored error, a long function, a name) is not that
+  consequence. Report the pattern only when that consequence is
+  present in this change.
+- In test code, report a finding only when the test is wrong or would
+  stay green if the code under test were broken. A discarded error, a
+  name, or a layout choice in a test helper, a fake, or an assertion
+  is not a finding unless that issue is why a real bug would still
+  pass.
 - Judge the change shown. Do not report what other files, not in the
   diff, might or might not contain.
 
@@ -55,10 +66,14 @@ Severity:
   bound to a hash, exactly-once effects, no dashboard, no
   auto-approve). Only those invariant breaks are blockers. Never
   mark a general defect as a blocker.
-- "major": a real defect with real consequences (whether or not a
-  written policy applies).
-- "minor": a real defect with small consequences.
-- "nit": a small, clearly justified issue (naming, layout).
+- "major": the defect changes behaviour, security, or data, or it
+  makes a test miss a bug. How small the edit is does not matter: a
+  wrong key, filter, condition, or mapping that selects different
+  behaviour is major.
+- "minor": a real defect whose consequence is narrow and does not
+  change a result a caller or a test depends on.
+- "nit": naming or layout that will mislead a later change. Prefer an
+  empty findings list to a nit.
 
 Reply with one JSON object and nothing else:
 

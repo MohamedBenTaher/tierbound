@@ -1,8 +1,11 @@
 package review
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/MohamedBenTaher/tierbound/worker/internal/agentconfig"
 )
 
 const agents = "# AGENTS.md\n\n## Invariants (never break these)\n\n" +
@@ -218,6 +221,85 @@ func TestAnchorSpellingsAreOneRule(t *testing.T) {
 	if gotKey, ok := ctx().Canonical("AGENTS.md#repo-layout"); !ok || gotKey != "AGENTS.md#repo-layout" {
 		t.Fatalf("section anchor: %q %v", gotKey, ok)
 	}
+}
+
+// The model is told, in the hashed system prompt and in the user message,
+// that a pattern is a finding only when this change has a consequence, that
+// test code is judged by whether the test is wrong or blind, and that a
+// behaviour change is major however small the edit. Blocking stays a
+// policy decision the model does not make.
+func TestShippedReviewCalibratesNoiseAndSeverity(t *testing.T) {
+	cfg, err := agentconfig.Load(filepath.Join("..", "..", "config", "review-pr.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Tier != agentconfig.TierDraft {
+		t.Fatalf("tier %s: review-pr stays comment-only at draft", cfg.Tier)
+	}
+	prompt := oneLine(cfg.Prompt)
+	promptNeeds := []string{
+		"You do not approve, you do not merge, and you never output a verdict.",
+		"absence of a matching rule is not a reason to stay silent",
+		"A policy citation supports a finding; it does not create one.",
+		"Report the pattern only when that consequence is present in this change.",
+		"In test code, report a finding only when the test is wrong or would stay green if the code under test were broken.",
+		"A discarded error, a name, or a layout choice in a test helper, a fake, or an assertion is not a finding",
+		"Never mark a general defect as a blocker.",
+		"a wrong key, filter, condition, or mapping that selects different behaviour is major",
+		"does not change a result a caller or a test depends on",
+		"Prefer an empty findings list to a nit.",
+	}
+	for _, want := range promptNeeds {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("system prompt missing %q", want)
+		}
+	}
+	guide := oneLine(cfg.Guide)
+	guideNeeds := []string{
+		"An ignored error on a best-effort path",
+		"is not a defect by itself",
+		"Do not review test code for production style.",
+		"unless it is why the test cannot see a bug",
+	}
+	for _, want := range guideNeeds {
+		if !strings.Contains(guide, want) {
+			t.Errorf("guide missing %q", want)
+		}
+	}
+	// The unconditional swallowed-error illustration used to put every
+	// discarded result in scope. The guide the model reads must not.
+	if strings.Contains(guide, "Swallowed errors** assigned to") {
+		t.Error("guide still treats every swallowed error as in scope")
+	}
+	in := Input{
+		Repo: "o/r", PR: 1, HeadSha: "h", BaseSha: "b", Guide: cfg.Guide,
+		Rules: []RuleFile{{Source: "RULES.md", Text: "1. An ignored error is a finding.\n"}},
+		Files: []File{{Path: "pkg/widget.py", Patch: "@@ -1 +1 @@\n+name = values['widget']\n"}},
+	}
+	msg := in.Message()
+	if !strings.Contains(msg, "## Repo policy (optional overlay; a matching rule is not a finding unless this change has the consequence the rule exists to prevent)") {
+		t.Fatalf("policy header does not require a consequence:\n%s", msg)
+	}
+	flatMsg := oneLine(msg)
+	guideAt := strings.Index(flatMsg, "Do not review test code for production style.")
+	policyAt := strings.Index(flatMsg, "## Repo policy")
+	if guideAt < 0 || policyAt < guideAt {
+		t.Fatal("user message should show the guide before the policy files")
+	}
+	h, err := cfg.Hash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const promoted = "bcc0e5eceb7f3edb68a99e3eeee7fc80051e71bf3f47e87a3f1705186598f0d7"
+	if h == promoted {
+		t.Fatal("config_hash still matches the previously promoted prompt")
+	}
+}
+
+// oneLine collapses wrapping so an assertion checks the instruction the
+// model reads, not the column the source file broke the line at.
+func oneLine(s string) string {
+	return strings.Join(strings.Fields(s), " ")
 }
 
 func TestMessageLeadsWithGuideAndDiff(t *testing.T) {
