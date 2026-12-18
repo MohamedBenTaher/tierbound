@@ -70,6 +70,16 @@ until one is made. Do not expect a 1.000 score: Layer A is a policy
 regression, not a trophy. Do not grant `block`. Do not retune the prompt
 or guide on PRs #10–14.
 
+**Calibration (not recorded).** The prompt and guide now require a
+consequence before a finding, judge test code by whether the test is
+wrong or blind, and rate a behaviour change as major however small the
+edit. That changes `config_hash` to:
+
+`4f5b56b01bb6f46f8790034f9224daaf8d99223fb2086459ec5bac81e4638d08`
+
+`bcc0e5ec…` does not include this text. Record `4f5b56b0…` before any
+promote. Comment-only: do not set `PROMOTE_BLOCK=1`.
+
 On the Mac, after this branch is available (it is not pushed from the
 implementation box):
 
@@ -77,7 +87,7 @@ implementation box):
 cd worker
 set -a && . ../.env && set +a
 go run ./cmd/evalscore -record -config config/review-pr.toml ../evals/review-pr/golden
-# commit evals/review-pr/results/bcc0e5eceb7f3edb68a99e3eeee7fc80051e71bf3f47e87a3f1705186598f0d7.json
+# commit evals/review-pr/results/4f5b56b01bb6f46f8790034f9224daaf8d99223fb2086459ec5bac81e4638d08.json
 AGENT_CONFIG=config/review-pr.toml ../evals/gate.sh
 # optional look at the block bar; do not promote block
 go run ./cmd/evalscore -block-gate -config config/review-pr.toml ../evals/review-pr/golden
@@ -95,7 +105,7 @@ supabase functions deploy mcp --remote --yes
 ```
 
 The worker will not propose with the new prompt until
-`agents.config_hash` and `evals_passed_hash` equal `bcc0e5ec…`.
+`agents.config_hash` and `evals_passed_hash` equal `4f5b56b0…`.
 
 **Blocking stays off.** That score is optimistic. The fixtures, rules and
 prompt were revised after looking at the first run's misses (see History),
@@ -176,7 +186,9 @@ v08). The recording is not committed. Changes after it:
 - v02, v03 and v07 list real extra findings under `expect.allowed`.
 - c03 and v08 are unchanged; they guard against false blocks.
 
-`config_hash` is still `bcc0e5ec…`: neither `AGENTS.md` nor the fixtures
-are hashed. Replaying the old recording against the new labels fails both
-gates, mostly because v14 is missing from it (the reply is stored under
-`c06-handler-with-marker`). It needs a new recording.
+Those label fixes left `config_hash` at `bcc0e5ec…`: neither `AGENTS.md`
+nor the fixtures are hashed. Replaying the old recording against the new
+labels fails both gates, mostly because v14 is missing from it (the reply
+is stored under `c06-handler-with-marker`). It needs a new recording. The
+later consequence and severity calibration moves `config_hash` to
+`4f5b56b0…`, which is not recorded.

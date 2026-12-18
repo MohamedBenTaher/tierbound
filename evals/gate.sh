@@ -10,10 +10,10 @@
 # agent <name> -> evals/<name>/golden, with rubric.json and results/ beside it.
 #
 # review-pr (evals/review-pr, set-level scorer) needs a recording for its
-# current config_hash. The rule-gated prompt was recorded as 53af9650
-# (gpt-6.1-sol, 2026-11-16). The general-review prompt (guide hashed,
-# bcc0e5ec…) has no recording yet; the gate fails until one is made with
-# OPENAI_API_KEY (see evals/review-pr/README.md).
+# current config_hash. Recorded: 53af9650 (rule-gated, 2026-11-16) and
+# bcc0e5ec (general review). The consequence and severity calibration
+# (4f5b56b0…) is not recorded; the gate fails until one is made with
+# OPENAI_API_KEY (see evals/review-pr/README.md). Do not set PROMOTE_BLOCK=1.
 #
 # Optional live check: with EVAL_LIVE=1 and the config's provider key set,
 # also drafts the golden set with the model right now and scores that

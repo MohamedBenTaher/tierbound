@@ -17,14 +17,19 @@ Look for concrete defects in the changed code, including:
   cancellation (a background task with no stop path; ignoring a
   cancelled context); missing synchronization; shared mutable state
   without a lock or equivalent.
-- **Error handling:** swallowed or discarded errors that matter;
-  fail-open on auth or verification; retries that hide the last error.
+- **Error handling:** a swallowed or discarded error when the failure
+  changes a result the caller depends on, or hides a bug; fail-open
+  on auth or verification; retries that hide the last error. An
+  ignored error on a best-effort path (a log line, a metric, a write
+  the caller does not read) is not a defect by itself.
 - **API and schema compatibility:** changed signatures, implicit
   contract breaks, migrations or schema changes that leave existing
   data or policies wrong.
-- **Tests:** tests that do not exercise the new behaviour; tests that
-  would stay green if the defect were present; missing guards that
-  keep integration tests from hitting a real system.
+- **Tests:** a test that does not exercise the new behaviour, that
+  would stay green if the defect were present, or that is missing a
+  guard keeping it off a real system. Do not review test code for
+  production style. A discarded error, a name, or a layout choice in
+  a test is not a finding unless it is why the test cannot see a bug.
 - **Security:** authz holes, secrets in logs or responses, overly
   broad grants or policies that look enforced but read as open,
   untrusted input treated as trusted.
@@ -40,8 +45,11 @@ scope even when no repo rule names them, in any language:
 - **Plausible but wrong:** code that reads as a careful design and
   does the opposite (a retry that reuses a spent body; a "health
   check" that fails open).
-- **Swallowed errors** assigned to `_`, an empty `catch`, an ignored
-  rejection, or a check that does not actually handle failure.
+- **Swallowed errors** that change the result: an error assigned to
+  `_`, an empty `catch`, or an ignored rejection, on a path whose
+  failure the caller needed. A check that does not actually handle
+  failure belongs here too. The same shapes on a best-effort path,
+  or in test code that is not what the test asserts, are not findings.
 - **Retry and timeout mistakes:** no rewind of a consumed request
   body; retrying non-transient errors; sleeping past cancellation;
   giving up with a success or empty result.
