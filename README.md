@@ -115,6 +115,7 @@ on its own. `get_action` keeps the raw audit view (ids, payload, hashes).
 
 ## Run it
 
+- **Make:** `make help` lists developer and operator targets (`eval-gate`, `eval-record`, `promote`, `worker`, `go-checks`, and the other repeated scripts). `AGENT_CONFIG` selects one worker config (`config/review-pr.toml`); `PROMOTE_TARGET` is `remote` (default) or `local`. Promote targets stay comment-only and never set `PROMOTE_BLOCK=1`.
 - **Local:** `supabase start && supabase db reset`, then `scripts/test-effector.sh` runs the end-to-end suite against a fake GitHub. Worker: `cd worker && go test ./... && go run ./cmd/worker`.
 - **Hosted:** [runbooks/hosted-setup.md](runbooks/hosted-setup.md) covers linking, pushing, secrets, deploying, the GitHub App, and approving from Cursor. One manual step outside the CLI: in the GitHub App settings subscribe to "Pull request" and "Issues" events and grant Pull requests: read if missing (write, plus Commit statuses: write, for posting reviews; the runbook lists each kind's permissions). Then restart the workers.
 - **Evals:** `cd worker && go run ./cmd/evalscore ../evals/golden` replays the recording for the current `config_hash`; `-record` re-drafts with the model. See [evals/README.md](evals/README.md).
